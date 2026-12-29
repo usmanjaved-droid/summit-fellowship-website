@@ -120,6 +120,7 @@ export default async function ApplicationPage({
               <h2 id={`section-${section.id}`} className="t-heading-4">
                 {section.id}. {section.title}
               </h2>
+              {section.intro && <p className={styles.intro}>{section.intro}</p>}
               <dl className={styles.answers}>
                 {section.questions
                   .filter((q) => !HIDDEN_QUESTIONS.has(q.id))
@@ -127,6 +128,20 @@ export default async function ApplicationPage({
                     <div key={q.id} className={styles.answer}>
                       <dt className={styles.label}>
                         <span className={styles.qid}>{q.id}</span> {q.label}
+                        {q.help && <span className={styles.help}>{q.help}</span>}
+                        {q.kind === 'text' && q.maxWords && (
+                          <span className={styles.limit}>Limit: {q.maxWords} words</span>
+                        )}
+                        {q.kind === 'radio' && (
+                          <details className={styles.options}>
+                            <summary>Options the applicant chose from</summary>
+                            <ol>
+                              {q.options.map((o) => (
+                                <li key={o}>{o}</li>
+                              ))}
+                            </ol>
+                          </details>
+                        )}
                       </dt>
                       <dd className={styles.value}>{displayAnswer(q, app.answers[q.id])}</dd>
                     </div>
