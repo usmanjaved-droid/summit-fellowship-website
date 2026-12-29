@@ -1,16 +1,24 @@
 import Link from 'next/link';
+import { ChevronRight, Inbox } from 'lucide-react';
 import type { ListItem } from '@/lib/review/data';
 import { applicationHref } from '@/lib/review/views';
+import { RecLabel, ScoreBar, StatusBadge } from './_ui/bits';
 import styles from './review.module.css';
 
 /** `view` is the list filter in use; each row's link carries it so Previous / Next follow the same list. */
 export function ApplicationsTable({ items, view }: { items: ListItem[]; view: string }) {
   if (items.length === 0) {
-    return <p className={`t-body ${styles.empty}`}>No applications match this filter.</p>;
+    return (
+      <div className={styles.empty}>
+        <Inbox aria-hidden="true" size={28} strokeWidth={1.5} />
+        <p className="t-body">No applications match this filter.</p>
+        <p className="t-body-sm">Try another tab above, or check back once applications are assigned.</p>
+      </div>
+    );
   }
   return (
     <div className={styles.tableWrap} tabIndex={0} role="region" aria-label="Applications table, scrolls sideways on small screens">
-      <table className={styles.table}>
+      <table className={`${styles.table} ${styles.listTable}`}>
         <thead>
           <tr>
             <th scope="col">Organisation</th>
@@ -23,17 +31,25 @@ export function ApplicationsTable({ items, view }: { items: ListItem[]; view: st
         </thead>
         <tbody>
           {items.map((it) => (
-            <tr key={it.id}>
+            <tr key={it.id} className={styles.clickRow}>
               <td>
+                {/* The link stretches over the whole row (CSS), so the row is clickable; it stays the one real link. */}
                 <Link href={applicationHref(it.id, view)} className={styles.rowLink}>
                   {it.org}
                 </Link>
               </td>
-              <td>{it.sector || '—'}</td>
-              <td>{it.reviewerName ?? 'Unassigned'}</td>
-              <td>{it.status}</td>
-              <td>{it.total === null ? '—' : `${it.total}/25`}</td>
-              <td>{it.recommendation ?? '—'}</td>
+              <td className={styles.soft}>{it.sector || '—'}</td>
+              <td className={it.reviewerName ? undefined : styles.soft}>{it.reviewerName ?? 'Unassigned'}</td>
+              <td>
+                <StatusBadge status={it.status} />
+              </td>
+              <td>
+                <ScoreBar total={it.total} />
+              </td>
+              <td className={styles.recCell}>
+                <RecLabel value={it.recommendation} />
+                <ChevronRight aria-hidden="true" size={18} className={styles.rowChevron} />
+              </td>
             </tr>
           ))}
         </tbody>

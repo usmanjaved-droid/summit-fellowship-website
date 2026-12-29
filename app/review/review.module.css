@@ -224,47 +224,92 @@
   color: var(--danger-600);
 }
 
-/* Applications list */
-.progress {
-  margin-bottom: var(--space-2);
+/* ---------- Applications list (page.tsx, ApplicationsTable.tsx) ---------- */
+
+.bandNote {
+  margin: 0;
+  color: var(--ink-soft);
 }
 
-.chips {
+.listTitle {
+  margin: 0 0 var(--space-4);
+}
+
+/* Filter tabs: one row that scrolls sideways when it runs out of room. */
+.tabs {
+  /* Positioned so the visually hidden brackets in the counts stay inside the scrolling row. */
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--space-1);
+  margin-bottom: var(--space-5);
+  overflow-x: auto;
+  border-bottom: var(--border-1) solid var(--gray-300);
+  scrollbar-width: thin;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
   gap: var(--space-2);
-  margin-block: var(--space-6);
-}
-
-.chip {
-  padding: var(--space-2) var(--space-4);
-  border: var(--border-1) solid var(--field-border);
-  background: var(--white);
-  color: var(--ink);
+  flex: none;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: var(--border-4) solid transparent;
+  margin-bottom: calc(-1 * var(--border-1));
+  color: var(--ink-soft);
   font-size: 0.875rem;
-  text-decoration: none;
-}
-
-.chip:hover {
-  background: var(--off-white);
-}
-
-.chip[aria-current='true'] {
-  background: var(--primary);
-  border-color: var(--primary);
-  color: var(--black);
   font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 150ms var(--ease), border-color 150ms var(--ease), background-color 150ms var(--ease);
 }
 
-.chip:focus-visible {
+.tab:hover {
+  color: var(--ink-brand);
+  background: var(--white);
+  border-bottom-color: var(--gray-300);
+}
+
+.tab[aria-current='true'] {
+  color: var(--ink-brand);
+  border-bottom-color: var(--primary);
+}
+
+.tabCount {
+  display: inline-block;
+  min-width: 1.75em;
+  padding: 1px var(--space-2);
+  background: var(--gray-200);
+  color: var(--ink);
+  font-size: 0.75rem;
+  letter-spacing: 0;
+  text-align: center;
+  transition: background-color 150ms var(--ease), color 150ms var(--ease);
+}
+
+.tab[aria-current='true'] .tabCount {
+  background: var(--brand-green);
+  color: var(--white);
+}
+
+.tabDivider {
+  flex: none;
+  width: var(--border-1);
+  margin: var(--space-3) var(--space-2);
+  background: var(--gray-300);
+}
+
+.tab:focus-visible {
   outline: var(--border-2) solid var(--focus);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 .tableWrap {
   overflow-x: auto;
   background: var(--white);
-  border: var(--border-1) solid var(--line-strong);
+  border: var(--border-1) solid var(--gray-200);
 }
 
 .table {
@@ -276,30 +321,130 @@
 
 .table th,
 .table td {
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-4);
   text-align: left;
-  border-bottom: var(--border-1) solid var(--line-strong);
-  vertical-align: top;
+  border-bottom: var(--border-1) solid var(--gray-200);
+  vertical-align: middle;
 }
 
 .table th {
+  padding-block: var(--space-3);
+  background: var(--gray-50);
+  border-bottom-color: var(--gray-300);
+  color: var(--ink-soft);
+  font-size: 0.75rem;
   font-weight: 600;
-  color: var(--ink);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
+.table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.listTable td {
+  white-space: nowrap;
+}
+
+.listTable td:first-child {
+  width: 34%;
+  min-width: 200px;
+  white-space: normal;
+}
+
 .rowLink {
-  color: var(--link);
+  color: var(--ink-brand);
   font-weight: 600;
+  text-decoration: none;
+}
+
+/* Whole row clickable: the organisation link stretches over its row. */
+.clickRow {
+  position: relative;
+  transition: background-color 150ms var(--ease);
+}
+
+.clickRow .rowLink::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.clickRow:hover {
+  background: var(--off-white);
+}
+
+.clickRow:hover .rowLink {
+  text-decoration: underline;
+}
+
+.clickRow:has(.rowLink:focus-visible) {
+  background: var(--off-white);
+}
+
+.rowLink:focus-visible {
+  outline: none;
+}
+
+.clickRow:has(.rowLink:focus-visible) td:first-child {
+  box-shadow: inset var(--border-4) 0 0 var(--primary);
+}
+
+.soft {
+  color: var(--ink-soft);
+}
+
+.recCell {
+  white-space: nowrap;
+}
+
+.rowChevron {
+  float: right;
+  margin-left: var(--space-3);
+  color: var(--gray-400);
+  transition: color 150ms var(--ease), translate 150ms var(--ease);
+}
+
+.clickRow:hover .rowChevron {
+  color: var(--ink-brand);
+  translate: 2px 0;
 }
 
 .empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-16) var(--space-6);
+  background: var(--white);
+  border: var(--border-1) dashed var(--gray-300);
   color: var(--ink-soft);
+  text-align: center;
+}
+
+.empty p {
+  margin: 0;
+  color: var(--ink-soft);
+}
+
+.empty p:first-of-type {
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .tableWrap:focus-visible {
   outline: var(--border-2) solid var(--focus);
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rowChevron,
+  .clickRow,
+  .tab,
+  .tabCount {
+    transition: none;
+  }
 }
 
 /* ---------- Loading placeholder (loading.tsx) ---------- */
