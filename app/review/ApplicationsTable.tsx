@@ -7,7 +7,7 @@ export function ApplicationsTable({ items }: { items: ListItem[] }) {
     return <p className={`t-body ${styles.empty}`}>No applications match this filter.</p>;
   }
   return (
-    <div className={styles.tableWrap}>
+    <div className={styles.tableWrap} tabIndex={0} role="region" aria-label="Applications table, scrolls sideways on small screens">
       <table className={styles.table}>
         <thead>
           <tr>

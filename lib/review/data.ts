@@ -1,6 +1,6 @@
 import 'server-only';
 import { createReviewClient } from './supabase';
-import type { DimensionKey, Recommendation, Scores } from './scoring';
+import { DIMENSIONS, totalScore, type Recommendation, type Scores } from './scoring';
 import type { Answers } from '@/lib/application/types';
 
 /**
@@ -47,8 +47,6 @@ export type ReviewRow = {
 
 export type ReviewerSummary = { id: string; name: string };
 
-const DIMENSION_KEYS: DimensionKey[] = ['problem', 'solution', 'evidence', 'scalability', 'scalestrategy'];
-
 function fail(what: string, error: { code?: string; message: string }): never {
   console.error(`[review] ${what} failed`, error.code, error.message);
   throw new Error(`Could not load ${what}`);
@@ -66,7 +64,7 @@ type ScoreRecord = Record<string, unknown> & {
 
 function toReviewRow(r: ScoreRecord): ReviewRow {
   const scores: Scores = {};
-  for (const k of DIMENSION_KEYS) scores[k] = (r[k] as number | null) ?? null;
+  for (const { key } of DIMENSIONS) scores[key] = (r[key] as number | null) ?? null;
   return {
     applicationId: r.application_id,
     reviewerId: r.reviewer_id,
@@ -89,11 +87,15 @@ function orgOf(answers: Answers, orgName: string): string {
   return typeof a2 === 'string' && a2.trim() ? a2.trim() : orgName;
 }
 
-export async function listReviewers(): Promise<ReviewerSummary[]> {
-  const supabase = await createReviewClient();
-  const { data, error } = await supabase.from('review_reviewers').select('id, name').order('name');
-  if (error) fail('reviewers', error);
-  return (data ?? []) as ReviewerSummary[];
+/**
+ * Reviewers to offer as filter chips: only people who have at least one application assigned (so an
+ * admin with no assignments gets no chip, but an admin who also reviews does). Derived from the list
+ * already loaded, so no extra query.
+ */
+export function assignedReviewers(items: ListItem[]): ReviewerSummary[] {
+  const byId = new Map<string, string>();
+  for (const it of items) if (it.reviewerId && it.reviewerName) byId.set(it.reviewerId, it.reviewerName);
+  return [...byId].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function listApplications(): Promise<ListItem[]> {
@@ -129,7 +131,7 @@ export async function listApplications(): Promise<ListItem[]> {
       reviewerId,
       reviewerName: reviewerId ? (nameById.get(reviewerId) ?? null) : null,
       status,
-      total: submitted ? DIMENSION_KEYS.reduce((sum, k) => sum + (submitted.scores[k] ?? 0), 0) : null,
+      total: submitted ? totalScore(submitted.scores) : null,
       recommendation: submitted ? submitted.recommendation : null,
     };
   });

@@ -134,3 +134,8 @@
 .empty {
   color: var(--ink-soft);
 }
+
+.tableWrap:focus-visible {
+  outline: var(--border-2) solid var(--focus);
+  outline-offset: 2px;
+}

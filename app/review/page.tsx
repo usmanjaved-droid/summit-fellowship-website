@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getReviewer } from '@/lib/review/supabase';
 import { REVIEW_HOME, REVIEW_LOGIN } from '@/lib/review/paths';
-import { getSettings, listApplications, listReviewers, type ListItem } from '@/lib/review/data';
+import { getSettings, assignedReviewers, listApplications, type ListItem } from '@/lib/review/data';
 import { outcomeFor, type Outcome } from '@/lib/review/scoring';
 import { ApplicationsTable } from './ApplicationsTable';
 import styles from './review.module.css';
@@ -17,7 +17,8 @@ export default async function ReviewHomePage({ searchParams }: { searchParams: P
   const reviewer = await getReviewer();
   if (!reviewer) redirect(REVIEW_LOGIN);
 
-  const [items, reviewers, settings, params] = await Promise.all([listApplications(), listReviewers(), getSettings(), searchParams]);
+  const [items, settings, params] = await Promise.all([listApplications(), getSettings(), searchParams]);
+  const reviewers = assignedReviewers(items);
   const rawView = Array.isArray(params.view) ? params.view[0] : params.view;
   const view = rawView ?? 'mine';
 
