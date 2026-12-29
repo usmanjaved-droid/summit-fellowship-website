@@ -41,6 +41,80 @@
   font-weight: 600;
 }
 
+/* ---------- Account menu (AccountMenu.tsx) ---------- */
+
+.account {
+  position: relative;
+}
+
+.accountTrigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-1) solid transparent;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 150ms var(--ease), background-color 150ms var(--ease);
+}
+
+.accountTrigger:hover,
+.accountTrigger[aria-expanded='true'] {
+  border-color: var(--line-strong);
+  background: var(--white);
+}
+
+.accountCaret {
+  color: var(--ink);
+}
+
+.accountMenu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 10;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  padding-block: var(--space-2);
+  background: var(--white);
+  border: var(--border-1) solid var(--line-strong);
+  box-shadow: var(--shadow-3xl);
+}
+
+.accountMenu[hidden] {
+  display: none;
+}
+
+.accountMenu form {
+  display: block;
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: var(--border-1) solid var(--line);
+}
+
+.accountItem {
+  display: block;
+  width: 100%;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.accountItem:hover {
+  background: var(--off-white);
+  color: var(--ink-brand);
+}
+
+.accountTrigger:focus-visible,
+.accountItem:focus-visible,
 .barLink:focus-visible,
 .signOut:focus-visible {
   outline: var(--border-2) solid var(--focus);
