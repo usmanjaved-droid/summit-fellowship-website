@@ -8,7 +8,8 @@
 -- the transaction). Everything runs inside one transaction that ends in ROLLBACK, so nothing is kept.
 -- The ids below are fixed fake UUIDs that never exist outright.
 -- Covers the migrations 20261229000000_review_portal.sql, 20261229000100_review_hardening.sql,
--- 20261229000200_review_admin.sql and 20261229000300_review_tuning.sql.
+-- 20261229000200_review_admin.sql, 20261229000300_review_tuning.sql, 20261230000000_review_admins_review.sql
+-- and 20261230010000_review_roles.sql.
 --
 -- How to run: paste the whole file into the Supabase SQL editor, or send it as ONE call to the
 -- Supabase MCP `execute_sql`. Verified empirically (2026-12-29): with `begin; ...; select ...;
@@ -660,6 +661,161 @@ insert into checks (check_name, passed)
 select 'insert as submitted stamps submitted_at, ignoring the supplied value',
   exists (select 1 from public.review_scores
            where application_id = '00000000-0000-4000-8000-0000000000a2' and submitted_at = now());
+
+-- ---------- Reviewing on/off and permanent admins (20261230010000_review_roles.sql) ----------
+-- State here: A has app1 (draft) and app2 (submitted); B has nothing; the admin AD has nothing.
+-- Seed (as owner): a second admin AD2, reviewer F (no login) with app6 assigned and not started.
+insert into public.review_reviewers (id, user_id, name, email, is_admin) values
+  ('00000000-0000-4000-8000-00000000002d', null, 'Test Admin Two', 'rls-test-admin2@example.com', true),
+  ('00000000-0000-4000-8000-00000000001f', null, 'Test F', 'rls-test-f@example.com', false);
+insert into public.applications
+  (id, cohort_year, applicant_name, applicant_email, org_name, screener, answers, schema_version, is_latest)
+values
+  ('00000000-0000-4000-8000-0000000000a6', 2027, 'Fake Six', 'rls-app6@example.com', 'RLS Org Six',
+   '{"S1":"yes"}', '{"B1":"Fake Six"}', 'test', true);
+insert into public.review_assignments (application_id, reviewer_id) values
+  ('00000000-0000-4000-8000-0000000000a6', '00000000-0000-4000-8000-00000000001f');
+
+-- Non-admin A
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
+
+do $$
+declare n int;
+begin
+  update public.review_reviewers set is_admin = true where id = '00000000-0000-4000-8000-00000000001f';
+  get diagnostics n = row_count;
+  insert into checks (check_name, passed) values ('a non-admin cannot make a reviewer an admin', n = 0);
+end $$;
+
+do $$
+begin
+  perform public.review_set_reviewing('00000000-0000-4000-8000-00000000001f', false);
+  insert into checks (check_name, passed) values ('a non-admin cannot call review_set_reviewing()', false);
+exception when insufficient_privilege then
+  insert into checks (check_name, passed) values ('a non-admin cannot call review_set_reviewing()', true);
+end $$;
+
+reset role;
+
+-- Admin AD
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000000d","role":"authenticated"}', true);
+
+do $$
+begin
+  delete from public.review_reviewers where id = '00000000-0000-4000-8000-00000000002d';
+  insert into checks (check_name, passed) values ('an admin cannot remove another admin', false);
+exception when insufficient_privilege then
+  insert into checks (check_name, passed) values ('an admin cannot remove another admin', true);
+end $$;
+
+do $$
+begin
+  delete from public.review_reviewers where id = '00000000-0000-4000-8000-00000000001d';
+  insert into checks (check_name, passed) values ('an admin cannot remove themself', false);
+exception when insufficient_privilege then
+  insert into checks (check_name, passed) values ('an admin cannot remove themself', true);
+end $$;
+
+do $$
+begin
+  update public.review_reviewers set is_admin = false where id = '00000000-0000-4000-8000-00000000002d';
+  insert into checks (check_name, passed) values ('an admin cannot take away admin rights', false);
+exception when insufficient_privilege then
+  insert into checks (check_name, passed) values ('an admin cannot take away admin rights', true);
+end $$;
+
+do $$
+begin
+  update public.review_reviewers set email = 'changed@example.com' where id = '00000000-0000-4000-8000-00000000001b';
+  insert into checks (check_name, passed) values ('an admin cannot change a reviewer''s email or login', false);
+exception when insufficient_privilege then
+  insert into checks (check_name, passed) values ('an admin cannot change a reviewer''s email or login', true);
+end $$;
+
+do $$
+begin
+  update public.review_reviewers set reviews = false where id = '00000000-0000-4000-8000-00000000001f';
+  insert into checks (check_name, passed) values ('reviews changes only through review_set_reviewing()', false);
+exception when insufficient_privilege then
+  insert into checks (check_name, passed) values ('reviews changes only through review_set_reviewing()', true);
+end $$;
+
+do $$
+declare n int;
+begin
+  update public.review_reviewers set is_admin = true where id = '00000000-0000-4000-8000-00000000001b';
+  get diagnostics n = row_count;
+  insert into checks (check_name, passed) values ('an admin can make a reviewer an admin', n = 1);
+end $$;
+
+do $$
+declare v_msg text;
+begin
+  perform public.review_set_reviewing('00000000-0000-4000-8000-00000000001a', false);
+  insert into checks (check_name, passed) values ('reviewing off is refused while a review is started (with the count)', false);
+exception when raise_exception then
+  get stacked diagnostics v_msg = message_text;
+  insert into checks (check_name, passed) values ('reviewing off is refused while a review is started (with the count)', v_msg like '2 application%');
+end $$;
+
+insert into checks (check_name, passed)
+select 'a refused reviewing off changed nothing',
+  (select reviews from public.review_reviewers where id = '00000000-0000-4000-8000-00000000001a')
+  and (select count(*) from public.review_assignments where reviewer_id = '00000000-0000-4000-8000-00000000001a') = 2;
+
+insert into checks (check_name, passed)
+select 'reviewing off unassigns not-started applications and returns how many',
+  public.review_set_reviewing('00000000-0000-4000-8000-00000000001f', false) = 1;
+
+insert into checks (check_name, passed)
+select 'reviewing off leaves the person off with no assignments',
+  not (select reviews from public.review_reviewers where id = '00000000-0000-4000-8000-00000000001f')
+  and not exists (select 1 from public.review_assignments where application_id = '00000000-0000-4000-8000-0000000000a6');
+
+do $$
+begin
+  insert into public.review_assignments (application_id, reviewer_id)
+  values ('00000000-0000-4000-8000-0000000000a6', '00000000-0000-4000-8000-00000000001f');
+  insert into checks (check_name, passed) values ('no assignment to someone with reviewing off', false);
+exception when insufficient_privilege then
+  insert into checks (check_name, passed) values ('no assignment to someone with reviewing off', true);
+end $$;
+
+do $$
+begin
+  perform public.review_move_application('00000000-0000-4000-8000-0000000000a6', '00000000-0000-4000-8000-00000000001f');
+  insert into checks (check_name, passed) values ('no move to someone with reviewing off', false);
+exception when no_data_found then
+  insert into checks (check_name, passed) values ('no move to someone with reviewing off', true);
+end $$;
+
+insert into checks (check_name, passed)
+select 'reviewing back on, then the application can be assigned again',
+  public.review_set_reviewing('00000000-0000-4000-8000-00000000001f', true) = 0
+  and public.review_move_application('00000000-0000-4000-8000-0000000000a6', '00000000-0000-4000-8000-00000000001f');
+
+reset role;
+
+-- Owner-level sessions are not limited by the admin protection (the SQL editor can still fix rows).
+update public.review_reviewers set is_admin = false where id = '00000000-0000-4000-8000-00000000002d';
+insert into checks (check_name, passed)
+select 'the owner (SQL editor) can still change admin rights',
+  not (select is_admin from public.review_reviewers where id = '00000000-0000-4000-8000-00000000002d');
+
+set local role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', true);
+
+do $$
+begin
+  perform public.review_set_reviewing('00000000-0000-4000-8000-00000000001f', false);
+  insert into checks (check_name, passed) values ('anon cannot call review_set_reviewing()', false);
+exception when insufficient_privilege then
+  insert into checks (check_name, passed) values ('anon cannot call review_set_reviewing()', true);
+end $$;
+
+reset role;
 
 select check_name, passed from checks order by seq;
 

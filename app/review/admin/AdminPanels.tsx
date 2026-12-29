@@ -2,7 +2,17 @@
 
 import { useId, useState, useTransition } from 'react';
 import { Button } from '@/app/components/fop';
-import { addReviewer, moveApplication, removeReviewer, resetPassword, runAssignment, setDeadline, setLocked } from './actions';
+import {
+  addReviewer,
+  makeAdmin,
+  moveApplication,
+  removeReviewer,
+  resetPassword,
+  runAssignment,
+  setDeadline,
+  setLocked,
+  setReviewing,
+} from './actions';
 import styles from './admin.module.css';
 
 /**
@@ -147,6 +157,71 @@ export function RemoveReviewerButton({ reviewerId, name }: { reviewerId: string;
         }}
       >
         {pending ? 'Removing…' : 'Remove'}
+      </button>
+      <Message error={error} />
+    </div>
+  );
+}
+
+export const reviewingOffConfirm = (name: string) =>
+  `Take ${name} off the reviewers list? Their applications that haven't been started go back to unassigned.`;
+
+export function unassignedMessage(n: number): string {
+  if (n === 0) return 'No applications went back to unassigned.';
+  return n === 1 ? '1 application went back to unassigned.' : `${n} applications went back to unassigned.`;
+}
+
+/** The reviewing switch: on means Assign and Move use this person. */
+export function ReviewingToggle({ reviewerId, name, on }: { reviewerId: string; name: string; on: boolean }) {
+  const { pending, error, run } = useAction();
+  const [done, setDone] = useState('');
+  return (
+    <div className={styles.reset}>
+      <button
+        type="button"
+        className={styles.toggle}
+        aria-pressed={on}
+        aria-label={`Reviewing for ${name}: ${on ? 'on' : 'off'}`}
+        disabled={pending}
+        onClick={() => {
+          if (on && !window.confirm(reviewingOffConfirm(name))) return;
+          setDone('');
+          run(
+            () => setReviewing(reviewerId, !on),
+            (r) => setDone(on ? unassignedMessage(r.unassigned) : `${name} is back on the reviewers list.`),
+          );
+        }}
+      >
+        <span className={styles.toggleTrack} aria-hidden="true">
+          <span className={styles.toggleKnob} />
+        </span>
+        {pending ? 'Saving…' : on ? 'On' : 'Off'}
+      </button>
+      <Message error={error} />
+      <p role="status" className={styles.notice}>
+        {done}
+      </p>
+    </div>
+  );
+}
+
+export const makeAdminConfirm = (name: string) => `Make ${name} an admin? Admins can't be removed from the portal or lose admin rights.`;
+
+export function MakeAdminButton({ reviewerId, name }: { reviewerId: string; name: string }) {
+  const { pending, error, run } = useAction();
+  return (
+    <div className={styles.reset}>
+      <button
+        type="button"
+        className={styles.linkButton}
+        disabled={pending}
+        aria-label={`Make ${name} an admin`}
+        onClick={() => {
+          if (!window.confirm(makeAdminConfirm(name))) return;
+          run(() => makeAdmin(reviewerId));
+        }}
+      >
+        {pending ? 'Saving…' : 'Make admin'}
       </button>
       <Message error={error} />
     </div>
