@@ -1,0 +1,126 @@
+/* Sign-in page of the reviewers' portal: a deep-green welcome panel beside a white form panel,
+   stacked on narrow screens. Tokens only, square corners. */
+
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  max-width: 1080px;
+  margin: var(--space-8) auto var(--space-16);
+  box-shadow: var(--shadow-3xl);
+}
+
+.welcome {
+  position: relative;
+  padding: var(--space-16) var(--space-10);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* The design system's yellow caption rule, along the top of the welcome panel. */
+.welcome::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: var(--border-4);
+  background: var(--primary);
+}
+
+.eyebrow {
+  margin: 0 0 var(--space-4);
+  color: var(--primary);
+}
+
+.title {
+  margin: 0 0 var(--space-4);
+  color: var(--ink-brand);
+}
+
+.lead {
+  margin: 0 0 var(--space-10);
+  color: var(--ink-soft);
+  max-width: 34ch;
+}
+
+.steps {
+  display: grid;
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: var(--space-10) 1fr;
+  gap: var(--space-3);
+  align-items: baseline;
+  padding-top: var(--space-4);
+  border-top: var(--border-1) solid var(--line);
+}
+
+.stepNumber {
+  font-family: var(--serif);
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--primary);
+}
+
+.formPanel {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: var(--space-16) var(--space-10);
+  background: var(--white);
+}
+
+.formTitle {
+  margin: 0 0 var(--space-2);
+}
+
+.formIntro {
+  margin: 0 0 var(--space-8);
+  color: var(--ink-soft);
+}
+
+.error {
+  margin: 0 0 var(--space-6);
+  padding: var(--space-3) var(--space-4);
+  border-left: var(--border-4) solid var(--danger-600);
+  background: var(--white);
+  color: var(--danger-600);
+}
+
+.help {
+  margin: var(--space-6) 0 0;
+  color: var(--ink-soft);
+}
+
+@media (max-width: 1024px) {
+  .welcome,
+  .formPanel {
+    padding: var(--space-10) var(--space-8);
+  }
+}
+
+@media (max-width: 768px) {
+  .card {
+    grid-template-columns: 1fr;
+    margin-top: 0;
+  }
+
+  .lead {
+    margin-bottom: 0;
+  }
+
+  /* On phones the sign-in form comes first: the steps are context, not needed to sign in. */
+  .steps {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .welcome,
+  .formPanel {
+    padding: var(--space-8) var(--space-6);
+  }
+}
