@@ -150,6 +150,44 @@
   font-weight: 400;
 }
 
+/* The original question's description and word limit, as applicants saw them. */
+.help,
+.limit {
+  display: block;
+  margin-top: var(--space-1);
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+
+.limit {
+  font-style: italic;
+}
+
+.options {
+  margin-top: var(--space-2);
+  font-size: 0.9375rem;
+  font-weight: 400;
+  color: var(--ink-soft);
+}
+
+.options summary {
+  cursor: pointer;
+  color: var(--link);
+}
+
+.options ol {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-6);
+}
+
+.intro {
+  margin: 0 0 var(--space-4);
+  color: var(--ink-soft);
+  white-space: pre-wrap;
+}
+
 .value {
   margin: 0;
   white-space: pre-wrap;
