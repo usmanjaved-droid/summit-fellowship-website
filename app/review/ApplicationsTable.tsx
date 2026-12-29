@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import type { ListItem } from '@/lib/review/data';
+import { applicationHref } from '@/lib/review/views';
 import styles from './review.module.css';
 
-export function ApplicationsTable({ items }: { items: ListItem[] }) {
+/** `view` is the list filter in use; each row's link carries it so Previous / Next follow the same list. */
+export function ApplicationsTable({ items, view }: { items: ListItem[]; view: string }) {
   if (items.length === 0) {
     return <p className={`t-body ${styles.empty}`}>No applications match this filter.</p>;
   }
@@ -23,7 +25,7 @@ export function ApplicationsTable({ items }: { items: ListItem[] }) {
           {items.map((it) => (
             <tr key={it.id}>
               <td>
-                <Link href={`/review/${it.id}`} className={styles.rowLink}>
+                <Link href={applicationHref(it.id, view)} className={styles.rowLink}>
                   {it.org}
                 </Link>
               </td>
