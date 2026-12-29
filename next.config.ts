@@ -23,9 +23,14 @@ const nextConfig: NextConfig = {
       permanent: true,
     }));
   },
+  // Non-production deployments are never indexed; in production only the review portal is hidden.
   async headers() {
-    if (process.env.VERCEL_ENV === 'production') return [];
-    return [{ source: '/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] }];
+    const noindex = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }];
+    if (process.env.VERCEL_ENV === 'production') {
+      // ':path*' matches zero or more segments, so this covers /review itself too.
+      return [{ source: '/review/:path*', headers: noindex }];
+    }
+    return [{ source: '/:path*', headers: noindex }];
   },
 };
 

@@ -4,8 +4,10 @@
 -- impersonates each user (set local role + request.jwt.claims, which auth.uid() reads) and records
 -- one row per rule in a temp table. The final SELECT returns every check as (check_name, passed).
 --
--- Safe on any project, production included: everything runs inside one transaction that ends in
--- ROLLBACK, so nothing is written. The ids below are fixed fake UUIDs that never exist outright.
+-- Run on staging; on production only with the owner's go-ahead (it rolls back, but seeds rows inside
+-- the transaction). Everything runs inside one transaction that ends in ROLLBACK, so nothing is kept.
+-- The ids below are fixed fake UUIDs that never exist outright.
+-- Covers both migrations: 20261229000000_review_portal.sql and 20261229000100_review_hardening.sql.
 --
 -- How to run: paste the whole file into the Supabase SQL editor, or send it as ONE call to the
 -- Supabase MCP `execute_sql`. Verified empirically (2026-12-29): with `begin; ...; select ...;
@@ -172,6 +174,31 @@ begin
   insert into checks (check_name, passed) values ('non-admin cannot lock the round', n = 0);
 end $$;
 
+do $$
+declare n int;
+begin
+  update public.review_reviewers set is_admin = true where id = '00000000-0000-4000-8000-00000000001a';
+  get diagnostics n = row_count;
+  insert into checks (check_name, passed) values ('non-admin cannot update review_reviewers (make self admin)', n = 0);
+end $$;
+
+do $$
+declare n int;
+begin
+  delete from public.review_assignments where application_id = '00000000-0000-4000-8000-0000000000a1';
+  get diagnostics n = row_count;
+  insert into checks (check_name, passed) values ('non-admin cannot delete assignments', n = 0);
+end $$;
+
+do $$
+begin
+  insert into public.review_scores (application_id, reviewer_id, problem, submitted_at)
+  values ('00000000-0000-4000-8000-0000000000a1', '00000000-0000-4000-8000-00000000001a', 4, '2000-01-01');
+  insert into checks (check_name, passed) values ('reviewer cannot supply submitted_at on insert', false);
+exception when insufficient_privilege then
+  insert into checks (check_name, passed) values ('reviewer cannot supply submitted_at on insert', true);
+end $$;
+
 insert into public.review_scores (application_id, reviewer_id, problem, comments)
 values ('00000000-0000-4000-8000-0000000000a1', '00000000-0000-4000-8000-00000000001a', 4, 'draft note');
 
@@ -188,6 +215,30 @@ begin
 exception when insufficient_privilege then
   insert into checks (check_name, passed) values ('A cannot move their score onto B''s application', true);
 end $$;
+
+do $$
+begin
+  update public.review_scores set reviewer_id = '00000000-0000-4000-8000-00000000001b'
+   where application_id = '00000000-0000-4000-8000-0000000000a1';
+  insert into checks (check_name, passed) values ('A cannot change reviewer_id on their own score', false);
+exception when insufficient_privilege then
+  insert into checks (check_name, passed) values ('A cannot change reviewer_id on their own score', true);
+end $$;
+
+do $$
+begin
+  update public.review_scores set submitted_at = '2000-01-01', updated_at = '2000-01-01'
+   where application_id = '00000000-0000-4000-8000-0000000000a1';
+  insert into checks (check_name, passed) values ('A cannot write the timestamps directly', false);
+exception when insufficient_privilege then
+  insert into checks (check_name, passed) values ('A cannot write the timestamps directly', true);
+end $$;
+
+insert into checks (check_name, passed)
+select 'draft has updated_at stamped and no submitted_at',
+  exists (select 1 from public.review_scores
+           where application_id = '00000000-0000-4000-8000-0000000000a1'
+             and updated_at = now() and submitted_at is null);
 
 do $$
 begin
@@ -253,8 +304,14 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000
 
 update public.review_scores
    set problem = 4, solution = 4, evidence = 3, scalability = 4, scalestrategy = 3,
-       recommendation = 'Yes', status = 'submitted', submitted_at = now(), updated_at = now()
+       recommendation = 'Yes', status = 'submitted'
  where application_id = '00000000-0000-4000-8000-0000000000a1';
+
+insert into checks (check_name, passed)
+select 'submitting stamps submitted_at',
+  exists (select 1 from public.review_scores
+           where application_id = '00000000-0000-4000-8000-0000000000a1'
+             and status = 'submitted' and submitted_at = now());
 
 reset role;
 
@@ -404,6 +461,37 @@ exception when insufficient_privilege then
 end $$;
 
 reset role;
+
+-- ---------- Trigger overrides timestamps even for privileged writers (as owner) ----------
+-- Paths that bypass the column grants (admin RPCs, secret key) still cannot set the timestamps.
+
+update public.review_scores set submitted_at = '2000-01-01', updated_at = '2000-01-01'
+ where application_id = '00000000-0000-4000-8000-0000000000a1';
+
+insert into checks (check_name, passed)
+select 'a supplied submitted_at/updated_at is overwritten by the trigger',
+  exists (select 1 from public.review_scores
+           where application_id = '00000000-0000-4000-8000-0000000000a1'
+             and status = 'submitted' and submitted_at = now() and updated_at = now());
+
+update public.review_scores set status = 'draft'
+ where application_id = '00000000-0000-4000-8000-0000000000a1';
+
+insert into checks (check_name, passed)
+select 'back to draft clears submitted_at',
+  exists (select 1 from public.review_scores
+           where application_id = '00000000-0000-4000-8000-0000000000a1'
+             and status = 'draft' and submitted_at is null);
+
+insert into public.review_scores (application_id, reviewer_id, status, problem, solution, evidence,
+                                  scalability, scalestrategy, recommendation, submitted_at)
+values ('00000000-0000-4000-8000-0000000000a2', '00000000-0000-4000-8000-00000000001b', 'submitted',
+        3, 3, 3, 3, 3, 'Maybe', '2000-01-01');
+
+insert into checks (check_name, passed)
+select 'insert as submitted stamps submitted_at, ignoring the supplied value',
+  exists (select 1 from public.review_scores
+           where application_id = '00000000-0000-4000-8000-0000000000a2' and submitted_at = now());
 
 select check_name, passed from checks order by seq;
 

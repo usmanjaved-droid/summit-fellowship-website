@@ -1,0 +1,63 @@
+/* Reviewers' portal (/review): plain, functional screens on the Friends of Pakistan tokens. */
+
+.shell {
+  padding-block: var(--space-10) var(--space-16);
+}
+
+/* "Signed in as <name> · Sign out" strip above every portal page. */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  margin-bottom: var(--space-8);
+  border-bottom: var(--border-1) solid var(--line-strong);
+  color: var(--ink-soft);
+}
+
+.bar strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.bar form {
+  display: inline;
+}
+
+.signOut {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.signOut:focus-visible {
+  outline: var(--border-2) solid var(--focus);
+  outline-offset: 2px;
+}
+
+.login {
+  max-width: 480px;
+}
+
+.login h1 {
+  margin-bottom: var(--space-3);
+}
+
+.intro {
+  margin-bottom: var(--space-8);
+  color: var(--ink-soft);
+}
+
+.error {
+  margin-bottom: var(--space-6);
+  padding: var(--space-3) var(--space-4);
+  border-left: var(--border-4) solid var(--danger-600);
+  background: var(--white);
+  color: var(--danger-600);
+}
