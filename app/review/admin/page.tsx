@@ -43,7 +43,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const filters = parseResultFilters(params);
   const shown = filterResults(results, filters);
 
-  const team = reviewers.filter((r) => !r.isAdmin);
+  // Everyone who reviews, admins included (owner decision 2026-12-30: admins review too).
+  const team = reviewers;
+  const nonAdmins = reviewers.filter((r) => !r.isAdmin);
   const progress = reviewerProgress(results, team);
   const unassigned = results.filter((r) => r.reviewerId === null).length;
   const submitted = results.filter((r) => r.status === 'Submitted').length;
@@ -83,9 +85,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                       <td>
                         {p.submitted} / {p.assigned}
                       </td>
-                      <td>{r.hasLogin ? <ResetPasswordButton reviewerId={r.id} name={r.name} /> : 'No login'}</td>
+                      <td>{r.isAdmin ? 'Admin' : r.hasLogin ? <ResetPasswordButton reviewerId={r.id} name={r.name} /> : 'No login'}</td>
                       <td>
-                        <RemoveReviewerButton reviewerId={r.id} name={r.name} />
+                        {r.isAdmin ? '—' : <RemoveReviewerButton reviewerId={r.id} name={r.name} />}
                       </td>
                     </tr>
                   );
@@ -94,7 +96,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             </table>
           </div>
         )}
-        {team.length < MAX_REVIEWERS ? (
+        {nonAdmins.length < MAX_REVIEWERS ? (
           <AddReviewerForm />
         ) : (
           <p className={`t-body-sm ${styles.muted}`}>Six reviewers is the most the round allows.</p>

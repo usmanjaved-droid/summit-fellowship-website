@@ -181,7 +181,8 @@ export async function runAssignment(rng: () => number = secureRandom): Promise<A
   if (assignments.error) return failed('assignments', assignments.error);
   if (reviewers.error) return failed('reviewers', reviewers.error);
 
-  const reviewerIds = ((reviewers.data ?? []) as { id: string; is_admin: boolean }[]).filter((r) => !r.is_admin).map((r) => r.id);
+  // Admins review too (owner decision 2026-12-30), so everyone on the list gets a share.
+  const reviewerIds = ((reviewers.data ?? []) as { id: string; is_admin: boolean }[]).map((r) => r.id);
   if (reviewerIds.length === 0) return { ok: false, error: NO_REVIEWERS };
 
   const current = (assignments.data ?? []) as { application_id: string; reviewer_id: string }[];
