@@ -1,0 +1,181 @@
+import 'server-only';
+import { createReviewClient } from './supabase';
+import type { DimensionKey, Recommendation, Scores } from './scoring';
+import type { Answers } from '@/lib/application/types';
+
+/**
+ * Read access for the reviewers' portal. Every function uses the signed-in reviewer's own session
+ * (createReviewClient), so row-level security decides what comes back. Callers (pages and server
+ * actions) must check getReviewer() themselves first. A database error is logged and thrown, never
+ * turned into an empty list.
+ */
+
+export type ReviewStatus = 'Not started' | 'Draft' | 'Submitted';
+
+export type ListItem = {
+  id: string;
+  org: string;
+  sector: string;
+  reviewerId: string | null;
+  reviewerName: string | null;
+  status: ReviewStatus;
+  total: number | null;
+  recommendation: Recommendation | null;
+};
+
+export type ApplicationView = {
+  id: string;
+  org: string;
+  applicantName: string;
+  submittedAt: string;
+  screener: Record<string, string>;
+  answers: Answers;
+  reviewerId: string | null;
+  reviewerName: string | null;
+};
+
+export type ReviewRow = {
+  applicationId: string;
+  reviewerId: string;
+  scores: Scores;
+  recommendation: Recommendation | null;
+  comments: string;
+  status: 'draft' | 'submitted';
+  updatedAt: string;
+  submittedAt: string | null;
+};
+
+export type ReviewerSummary = { id: string; name: string };
+
+const DIMENSION_KEYS: DimensionKey[] = ['problem', 'solution', 'evidence', 'scalability', 'scalestrategy'];
+
+function fail(what: string, error: { code?: string; message: string }): never {
+  console.error(`[review] ${what} failed`, error.code, error.message);
+  throw new Error(`Could not load ${what}`);
+}
+
+type ScoreRecord = Record<string, unknown> & {
+  application_id: string;
+  reviewer_id: string;
+  recommendation: Recommendation | null;
+  comments: string;
+  status: 'draft' | 'submitted';
+  updated_at: string;
+  submitted_at: string | null;
+};
+
+function toReviewRow(r: ScoreRecord): ReviewRow {
+  const scores: Scores = {};
+  for (const k of DIMENSION_KEYS) scores[k] = (r[k] as number | null) ?? null;
+  return {
+    applicationId: r.application_id,
+    reviewerId: r.reviewer_id,
+    scores,
+    recommendation: r.recommendation,
+    comments: r.comments,
+    status: r.status,
+    updatedAt: r.updated_at,
+    submittedAt: r.submitted_at,
+  };
+}
+
+function sectorOf(answers: Answers): string {
+  const a8 = answers.A8;
+  return a8 && typeof a8 === 'object' && !Array.isArray(a8) && 'choice' in a8 && typeof a8.choice === 'string' ? a8.choice : '';
+}
+
+function orgOf(answers: Answers, orgName: string): string {
+  const a2 = answers.A2;
+  return typeof a2 === 'string' && a2.trim() ? a2.trim() : orgName;
+}
+
+export async function listReviewers(): Promise<ReviewerSummary[]> {
+  const supabase = await createReviewClient();
+  const { data, error } = await supabase.from('review_reviewers').select('id, name').order('name');
+  if (error) fail('reviewers', error);
+  return (data ?? []) as ReviewerSummary[];
+}
+
+export async function listApplications(): Promise<ListItem[]> {
+  const supabase = await createReviewClient();
+  const [apps, reviewers, assignments, scores] = await Promise.all([
+    supabase.from('review_applications').select('id, org_name, submitted_at, answers').order('submitted_at', { ascending: true }),
+    supabase.from('review_reviewers').select('id, name'),
+    supabase.from('review_assignments').select('application_id, reviewer_id'),
+    supabase.from('review_scores').select('*'),
+  ]);
+  if (apps.error) fail('applications', apps.error);
+  if (reviewers.error) fail('reviewers', reviewers.error);
+  if (assignments.error) fail('assignments', assignments.error);
+  if (scores.error) fail('reviews', scores.error);
+
+  const nameById = new Map((reviewers.data ?? []).map((r) => [r.id as string, r.name as string]));
+  const reviewerByApp = new Map((assignments.data ?? []).map((a) => [a.application_id as string, a.reviewer_id as string]));
+  const reviewByApp = new Map((scores.data ?? []).map((s) => [s.application_id as string, toReviewRow(s as ScoreRecord)]));
+
+  return (apps.data ?? []).map((row) => {
+    const answers = (row.answers ?? {}) as Answers;
+    const reviewerId = reviewerByApp.get(row.id) ?? null;
+    // Row-level security hides other reviewers' drafts, so another reviewer's draft-in-progress
+    // has no score row here and reads "Not started". Only submitted reviews (and your own drafts,
+    // or any draft if you are the admin) are visible.
+    const review = reviewByApp.get(row.id);
+    const status: ReviewStatus = !review ? 'Not started' : review.status === 'submitted' ? 'Submitted' : 'Draft';
+    const submitted = review?.status === 'submitted' ? review : null;
+    return {
+      id: row.id,
+      org: orgOf(answers, row.org_name),
+      sector: sectorOf(answers),
+      reviewerId,
+      reviewerName: reviewerId ? (nameById.get(reviewerId) ?? null) : null,
+      status,
+      total: submitted ? DIMENSION_KEYS.reduce((sum, k) => sum + (submitted.scores[k] ?? 0), 0) : null,
+      recommendation: submitted ? submitted.recommendation : null,
+    };
+  });
+}
+
+export async function getApplication(id: string): Promise<ApplicationView | null> {
+  const supabase = await createReviewClient();
+  const { data, error } = await supabase
+    .from('review_applications')
+    .select('id, org_name, applicant_name, submitted_at, screener, answers')
+    .eq('id', id)
+    .maybeSingle();
+  if (error) fail('application', error);
+  if (!data) return null;
+  const { data: assignment, error: aError } = await supabase
+    .from('review_assignments')
+    .select('reviewer_id, review_reviewers(name)')
+    .eq('application_id', id)
+    .maybeSingle();
+  if (aError) fail('assignment', aError);
+  const reviewerRel = assignment?.review_reviewers as { name: string } | { name: string }[] | null | undefined;
+  const reviewerName = Array.isArray(reviewerRel) ? (reviewerRel[0]?.name ?? null) : (reviewerRel?.name ?? null);
+  const answers = (data.answers ?? {}) as Answers;
+  return {
+    id: data.id,
+    org: orgOf(answers, data.org_name),
+    applicantName: data.applicant_name,
+    submittedAt: data.submitted_at,
+    screener: (data.screener ?? {}) as Record<string, string>,
+    answers,
+    reviewerId: assignment?.reviewer_id ?? null,
+    reviewerName,
+  };
+}
+
+/** The review row for an application, as far as the caller may see it (own draft, any submitted). */
+export async function getReview(applicationId: string): Promise<ReviewRow | null> {
+  const supabase = await createReviewClient();
+  const { data, error } = await supabase.from('review_scores').select('*').eq('application_id', applicationId).maybeSingle();
+  if (error) fail('review', error);
+  return data ? toReviewRow(data as ScoreRecord) : null;
+}
+
+export async function getSettings(): Promise<{ locked: boolean; deadline: string }> {
+  const supabase = await createReviewClient();
+  const { data, error } = await supabase.from('review_settings').select('locked, deadline').eq('id', 1).maybeSingle();
+  if (error) fail('settings', error);
+  return { locked: data?.locked ?? false, deadline: data?.deadline ?? '' };
+}
