@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Download } from 'lucide-react';
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { getReviewer } from '@/lib/review/supabase';
@@ -17,6 +18,7 @@ import {
   RemoveReviewerButton,
   ResetPasswordButton,
 } from './AdminPanels';
+import { PortalBand, ProgressBar, RecLabel, ScoreBar, StatTiles, StatusBadge } from '../_ui/bits';
 import shared from '../review.module.css';
 import styles from './admin.module.css';
 
@@ -24,6 +26,15 @@ export const metadata: Metadata = {
   title: 'Admin — Application review — Friends of Pakistan Fellowship',
   robots: { index: false, follow: false },
 };
+
+function initialsOf(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]!.toUpperCase())
+    .join('');
+}
 
 /** Short column headings for the five scores, in DIMENSIONS order. */
 const SCORE_HEADINGS: Record<string, string> = {
@@ -49,18 +60,47 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const progress = reviewerProgress(results, team);
   const unassigned = results.filter((r) => r.reviewerId === null).length;
   const submitted = results.filter((r) => r.status === 'Submitted').length;
+  const drafts = results.filter((r) => r.status === 'Draft').length;
 
   return (
     <>
-      <h1 className="t-heading-2">Admin</h1>
-      <p className={`t-body ${styles.lead}`}>
-        {results.length} applications · {submitted} reviews submitted · {unassigned} unassigned
-      </p>
+      <PortalBand eyebrow={<>Reviewers&rsquo; portal · 2027 cohort</>} title="Admin">
+        <p className={`t-body-light ${styles.lead}`}>
+          {results.length} applications · {submitted} reviews submitted · {unassigned} unassigned
+        </p>
+        {results.length > 0 && (
+          <ProgressBar
+            tone="dark"
+            value={submitted}
+            max={results.length}
+            label={
+              <>
+                <strong>{submitted}</strong> of {results.length} reviews submitted
+              </>
+            }
+          />
+        )}
+      </PortalBand>
+
+      <StatTiles
+        label="Round summary"
+        tiles={[
+          { label: 'Applications', value: results.length },
+          { label: 'Submitted', value: submitted, tone: 'accent' },
+          { label: 'Drafts', value: drafts, tone: 'muted' },
+          { label: 'Unassigned', value: unassigned },
+        ]}
+      />
 
       <section aria-labelledby="reviewers" className={styles.panel}>
-        <h2 id="reviewers" className="t-heading-4">
-          Reviewers
-        </h2>
+        <div className={styles.panelHead}>
+          <h2 id="reviewers" className="t-heading-4">
+            Reviewers
+          </h2>
+          <span className={styles.panelNote}>
+            {nonAdmins.length} of {MAX_REVIEWERS} reviewer places used
+          </span>
+        </div>
         {team.length === 0 ? (
           <p className="t-body">No reviewers yet.</p>
         ) : (
@@ -80,14 +120,34 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                   const p = progress.find((x) => x.id === r.id)!;
                   return (
                     <tr key={r.id}>
-                      <td>{r.name}</td>
-                      <td>{r.email}</td>
                       <td>
-                        {p.submitted} / {p.assigned}
+                        <span className={styles.person}>
+                          <span className={styles.initials} aria-hidden="true">
+                            {initialsOf(r.name)}
+                          </span>
+                          <span>
+                            <span className={styles.personName}>{r.name}</span>
+                            <span className={styles.role} data-admin={r.isAdmin ? 'true' : undefined}>
+                              {r.isAdmin ? 'Admin' : 'Reviewer'}
+                            </span>
+                          </span>
+                        </span>
                       </td>
-                      <td>{r.isAdmin ? 'Admin' : r.hasLogin ? <ResetPasswordButton reviewerId={r.id} name={r.name} /> : 'No login'}</td>
+                      <td className={shared.soft}>{r.email}</td>
                       <td>
-                        {r.isAdmin ? '—' : <RemoveReviewerButton reviewerId={r.id} name={r.name} />}
+                        <ProgressBar value={p.submitted} max={p.assigned} label={`${p.submitted} / ${p.assigned}`} />
+                      </td>
+                      <td>
+                        {r.isAdmin ? (
+                          <span className={shared.soft}>—</span>
+                        ) : r.hasLogin ? (
+                          <ResetPasswordButton reviewerId={r.id} name={r.name} />
+                        ) : (
+                          <span className={shared.soft}>No login</span>
+                        )}
+                      </td>
+                      <td>
+                        {r.isAdmin ? <span className={shared.soft}>—</span> : <RemoveReviewerButton reviewerId={r.id} name={r.name} />}
                       </td>
                     </tr>
                   );
@@ -103,32 +163,39 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
         )}
       </section>
 
-      <section aria-labelledby="assignment" className={styles.panel}>
-        <h2 id="assignment" className="t-heading-4">
-          Assignment
-        </h2>
-        <p className="t-body">
-          {unassigned === 0
-            ? 'Every application has a reviewer.'
-            : `${unassigned} ${unassigned === 1 ? 'application has' : 'applications have'} no reviewer yet. Assigning shares them out at random, evenly, topping up reviewers with fewer first. Applications that already have a reviewer stay where they are.`}
-        </p>
-        <AssignButton unassigned={unassigned} />
-      </section>
+      <div className={styles.panelPair}>
+        <section aria-labelledby="assignment" className={styles.panel}>
+          <div className={styles.panelHead}>
+            <h2 id="assignment" className="t-heading-4">
+              Assignment
+            </h2>
+          </div>
+          <p className="t-body">
+            {unassigned === 0
+              ? 'Every application has a reviewer.'
+              : `${unassigned} ${unassigned === 1 ? 'application has' : 'applications have'} no reviewer yet. Assigning shares them out at random, evenly, topping up reviewers with fewer first. Applications that already have a reviewer stay where they are.`}
+          </p>
+          <AssignButton unassigned={unassigned} />
+        </section>
 
-      <section aria-labelledby="settings" className={styles.panel}>
-        <h2 id="settings" className="t-heading-4">
-          Settings
-        </h2>
-        <DeadlineForm deadline={settings.deadline} />
-        <LockToggle locked={settings.locked} />
-      </section>
+        <section aria-labelledby="settings" className={styles.panel}>
+          <div className={styles.panelHead}>
+            <h2 id="settings" className="t-heading-4">
+              Settings
+            </h2>
+          </div>
+          <DeadlineForm deadline={settings.deadline} />
+          <LockToggle locked={settings.locked} />
+        </section>
+      </div>
 
       <section aria-labelledby="results" className={styles.panel}>
-        <div className={styles.resultsHead}>
+        <div className={styles.panelHead}>
           <h2 id="results" className="t-heading-4">
             Results
           </h2>
           <a href="/review/admin/results.csv" download className={styles.download}>
+            <Download aria-hidden="true" size={16} />
             Download spreadsheet (CSV)
           </a>
         </div>
@@ -222,18 +289,28 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                         {r.org}
                       </Link>
                     </td>
-                    <td>{r.sector || '—'}</td>
-                    <td>{r.reviewer || 'Unassigned'}</td>
-                    <td>{r.status}</td>
+                    <td className={shared.soft}>{r.sector || '—'}</td>
+                    <td className={r.reviewer ? undefined : shared.soft}>{r.reviewer || 'Unassigned'}</td>
+                    <td>
+                      <StatusBadge status={r.status} />
+                    </td>
                     {DIMENSIONS.map((d) => (
                       <td key={d.key} className={styles.num}>
                         {r.scores[d.key] ?? '—'}
                       </td>
                     ))}
-                    <td className={styles.num}>{r.total ?? '—'}</td>
-                    <td>{r.suggested ?? '—'}</td>
-                    <td>{r.recommendation ?? '—'}</td>
-                    <td>{r.outcome ?? '—'}</td>
+                    <td>
+                      <ScoreBar total={r.total ?? null} />
+                    </td>
+                    <td>
+                      <RecLabel value={r.suggested} />
+                    </td>
+                    <td>
+                      <RecLabel value={r.recommendation} />
+                    </td>
+                    <td>
+                      <RecLabel value={r.outcome} />
+                    </td>
                     <td className={styles.comments}>{r.comments.trim() || '—'}</td>
                     <td>
                       <MoveSelect applicationId={r.id} org={r.org} currentReviewerId={r.reviewerId} reviewers={team} />
