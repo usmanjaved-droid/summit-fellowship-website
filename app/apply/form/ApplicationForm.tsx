@@ -7,7 +7,8 @@ import { HONEYPOT_FIELD } from '@/lib/application/handle';
 import { CONFIRMATION_TEXT, SECTIONS } from '@/lib/application/questions';
 import { SCREENER_QUESTIONS, isEligible, isScreenerComplete, unmetRequirements } from '@/lib/application/screener';
 import { submitApplication } from '@/lib/application/submit';
-import type { Answer, Question } from '@/lib/application/types';
+import type { Answer } from '@/lib/application/types';
+import { displayAnswer } from '@/lib/application/display';
 import { validateAll, validateSection } from '@/lib/application/validate';
 import { Field } from './fields/Field';
 import styles from './form.module.css';
@@ -16,30 +17,6 @@ type Props = { year: number; contactEmail: string };
 type Errors = Record<string, string>;
 type SaveState = 'idle' | 'saved' | 'failed';
 type FocusTarget = 'heading' | 'summary' | null;
-
-function display(q: Question, a: Answer | undefined): string {
-  if (a === undefined) return '—';
-  if (typeof a === 'string') return a.trim() || '—';
-  if (Array.isArray(a)) {
-    if (q.kind !== 'table') return '—';
-    const rows = a.map((row) => q.columns.map((c) => {
-      const cell = row[c.id];
-      const v = typeof cell === 'string' ? cell : cell?.untracked ? "don't track" : cell?.value;
-      return `${c.label}: ${v || '—'}`;
-    }).join('; '));
-    return rows.join('\n') || '—';
-  }
-  if ('untracked' in a) return a.untracked ? "We don't track this" : a.value || '—';
-  if ('choices' in a && Array.isArray(a.choices)) return [a.choices.join(', '), a.specify].filter(Boolean).join(' — ') || '—';
-  if ('choice' in a) return [a.choice, a.specify].filter(Boolean).join(' — ') || '—';
-  if (q.kind === 'sentence') {
-    return q.parts
-      .map((p) => (typeof p === 'string' ? p : `[${(a as Record<string, string>)[p.id] || '…'}]`))
-      .join(' ')
-      .replace(/\s+([.,])/g, '$1');
-  }
-  return '—';
-}
 
 /** Indexes of sections that have at least one error in `errors`. */
 function failingSections(errors: Errors): number[] {
@@ -301,7 +278,7 @@ export default function ApplicationForm({ year, contactEmail }: Props) {
               {s.questions.map((q) => (
                 <div key={q.id}>
                   <dt>{q.label}</dt>
-                  <dd>{display(q, draft.answers[q.id])}</dd>
+                  <dd>{displayAnswer(q, draft.answers[q.id])}</dd>
                 </div>
               ))}
             </dl>
