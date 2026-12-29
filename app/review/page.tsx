@@ -8,10 +8,19 @@ import { ApplicationsTable } from './ApplicationsTable';
 import styles from './review.module.css';
 
 export default async function ReviewHomePage({ searchParams }: { searchParams: Promise<{ view?: string | string[] }> }) {
-  const reviewer = await getReviewer();
+  // Fetched at once (see app/review/[id]/page.tsx); the reviewer check still decides first.
+  const [reviewerResult, itemsResult, settingsResult, params] = await Promise.all([
+    getReviewer().then((v) => ({ ok: true as const, v }), (e: unknown) => ({ ok: false as const, e })),
+    listApplications().then((v) => ({ ok: true as const, v }), (e: unknown) => ({ ok: false as const, e })),
+    getSettings().then((v) => ({ ok: true as const, v }), (e: unknown) => ({ ok: false as const, e })),
+    searchParams,
+  ]);
+  const reviewer = reviewerResult.ok ? reviewerResult.v : null;
   if (!reviewer) redirect(REVIEW_LOGIN);
-
-  const [items, settings, params] = await Promise.all([listApplications(), getSettings(), searchParams]);
+  if (!itemsResult.ok) throw itemsResult.e;
+  if (!settingsResult.ok) throw settingsResult.e;
+  const items = itemsResult.v;
+  const settings = settingsResult.v;
   const reviewers = assignedReviewers(items);
   const rawView = Array.isArray(params.view) ? params.view[0] : params.view;
   const view = rawView ?? DEFAULT_VIEW;

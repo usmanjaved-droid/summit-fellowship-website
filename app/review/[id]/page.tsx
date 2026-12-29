@@ -30,13 +30,31 @@ export default async function ApplicationPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ view?: string | string[] }>;
 }) {
-  const reviewer = await getReviewer();
-  if (!reviewer) redirect(REVIEW_LOGIN);
-
   const [{ id }, query] = await Promise.all([params, searchParams]);
-  if (!isUuid(id)) notFound();
 
-  const [app, review, settings, items] = await Promise.all([getApplication(id), getReview(id), getSettings(), listApplications()]);
+  // Everything is fetched at once rather than one after another (each trip to the database counts).
+  // The reviewer check still decides first: the data queries run under row-level security, so a
+  // signed-out caller gets nothing from them, and any error they raise is only surfaced once the
+  // caller is known to be a reviewer.
+  const valid = isUuid(id);
+  const [reviewerResult, appResult, reviewResult, settingsResult, itemsResult] = await Promise.allSettled([
+    getReviewer(),
+    valid ? getApplication(id) : Promise.resolve(null),
+    valid ? getReview(id) : Promise.resolve(null),
+    getSettings(),
+    listApplications(),
+  ]);
+  const reviewer = reviewerResult.status === 'fulfilled' ? reviewerResult.value : null;
+  if (!reviewer) redirect(REVIEW_LOGIN);
+  if (!valid) notFound();
+  const settled = <T,>(r: PromiseSettledResult<T>): T => {
+    if (r.status === 'rejected') throw r.reason;
+    return r.value;
+  };
+  const app = settled(appResult);
+  const review = settled(reviewResult);
+  const settings = settled(settingsResult);
+  const items = settled(itemsResult);
   if (!app) notFound();
 
   const rawView = Array.isArray(query.view) ? query.view[0] : query.view;

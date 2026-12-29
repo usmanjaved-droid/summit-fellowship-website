@@ -145,3 +145,58 @@
   outline: var(--border-2) solid var(--focus);
   outline-offset: 2px;
 }
+
+/* ---------- Loading placeholder (loading.tsx) ---------- */
+
+.loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-block: var(--space-6);
+}
+
+.loadingTitle,
+.loadingLine,
+.loadingLineShort {
+  display: block;
+  background: var(--gray-200);
+  animation: reviewPulse 1.2s var(--ease) infinite alternate;
+}
+
+.loadingTitle {
+  width: 45%;
+  height: var(--space-8);
+  margin-bottom: var(--space-3);
+}
+
+.loadingLine {
+  width: 100%;
+  height: var(--space-4);
+}
+
+.loadingLineShort {
+  width: 60%;
+  height: var(--space-4);
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@keyframes reviewPulse {
+  from { opacity: 1; }
+  to { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loadingTitle,
+  .loadingLine,
+  .loadingLineShort {
+    animation: none;
+  }
+}
