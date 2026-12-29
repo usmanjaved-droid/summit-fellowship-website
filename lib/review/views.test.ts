@@ -39,6 +39,11 @@ describe('viewMatcher', () => {
   it('returns null for an unknown view', () => {
     expect(ids('nonsense')).toBeNull();
   });
+  it('returns null for names inherited from Object.prototype', () => {
+    expect(ids('constructor')).toBeNull();
+    expect(ids('toString')).toBeNull();
+    expect(ids('__proto__')).toBeNull();
+  });
 });
 
 describe('neighbours', () => {

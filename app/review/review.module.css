@@ -36,6 +36,12 @@
   cursor: pointer;
 }
 
+.barLink {
+  color: var(--link);
+  font-weight: 600;
+}
+
+.barLink:focus-visible,
 .signOut:focus-visible {
   outline: var(--border-2) solid var(--focus);
   outline-offset: 2px;

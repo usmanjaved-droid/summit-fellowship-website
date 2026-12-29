@@ -7,7 +7,8 @@
 -- Run on staging; on production only with the owner's go-ahead (it rolls back, but seeds rows inside
 -- the transaction). Everything runs inside one transaction that ends in ROLLBACK, so nothing is kept.
 -- The ids below are fixed fake UUIDs that never exist outright.
--- Covers both migrations: 20261229000000_review_portal.sql and 20261229000100_review_hardening.sql.
+-- Covers the migrations 20261229000000_review_portal.sql, 20261229000100_review_hardening.sql and
+-- 20261229000200_review_admin.sql.
 --
 -- How to run: paste the whole file into the Supabase SQL editor, or send it as ONE call to the
 -- Supabase MCP `execute_sql`. Verified empirically (2026-12-29): with `begin; ...; select ...;
@@ -419,6 +420,84 @@ begin
   delete from public.review_scores where application_id = '00000000-0000-4000-8000-0000000000a2';
   get diagnostics n = row_count;
   insert into checks (check_name, passed) values ('admin can delete a review (reassignment)', n = 1);
+end $$;
+
+reset role;
+
+-- ---------- review_move_application (20261229000200_review_admin.sql) ----------
+-- B saves a draft on app2 again; A (not admin) tries to move app2 and is refused; the admin moves
+-- it to A, which clears B's draft in the same call.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000000b","role":"authenticated"}', true);
+insert into public.review_scores (application_id, reviewer_id, problem)
+values ('00000000-0000-4000-8000-0000000000a2', '00000000-0000-4000-8000-00000000001b', 4);
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000000a","role":"authenticated"}', true);
+
+do $$
+begin
+  perform public.review_move_application('00000000-0000-4000-8000-0000000000a2', '00000000-0000-4000-8000-00000000001a');
+  insert into checks (check_name, passed) values ('a non-admin reviewer cannot move an application', false);
+exception when insufficient_privilege then
+  insert into checks (check_name, passed) values ('a non-admin reviewer cannot move an application', true);
+end $$;
+
+reset role;
+
+insert into checks (check_name, passed)
+select 'refused move left the assignment and the draft alone',
+  exists (select 1 from public.review_assignments
+           where application_id = '00000000-0000-4000-8000-0000000000a2'
+             and reviewer_id = '00000000-0000-4000-8000-00000000001b')
+  and exists (select 1 from public.review_scores where application_id = '00000000-0000-4000-8000-0000000000a2');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000000d","role":"authenticated"}', true);
+
+insert into checks (check_name, passed)
+select 'moving to the current reviewer changes nothing',
+  public.review_move_application('00000000-0000-4000-8000-0000000000a2', '00000000-0000-4000-8000-00000000001b') = false;
+
+do $$
+begin
+  perform public.review_move_application('00000000-0000-4000-8000-0000000000a2', '00000000-0000-4000-8000-00000000001d');
+  insert into checks (check_name, passed) values ('cannot move an application to an admin', false);
+exception when no_data_found then
+  insert into checks (check_name, passed) values ('cannot move an application to an admin', true);
+end $$;
+
+do $$
+begin
+  perform public.review_move_application('00000000-0000-4000-8000-0000000000a3', '00000000-0000-4000-8000-00000000001a');
+  insert into checks (check_name, passed) values ('cannot move an excluded application', false);
+exception when no_data_found then
+  insert into checks (check_name, passed) values ('cannot move an excluded application', true);
+end $$;
+
+insert into checks (check_name, passed)
+select 'admin move returns true',
+  public.review_move_application('00000000-0000-4000-8000-0000000000a2', '00000000-0000-4000-8000-00000000001a');
+
+reset role;
+
+insert into checks (check_name, passed)
+select 'admin move reassigns and clears the old review',
+  exists (select 1 from public.review_assignments
+           where application_id = '00000000-0000-4000-8000-0000000000a2'
+             and reviewer_id = '00000000-0000-4000-8000-00000000001a')
+  and not exists (select 1 from public.review_scores where application_id = '00000000-0000-4000-8000-0000000000a2');
+
+set local role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', true);
+
+do $$
+begin
+  perform public.review_move_application('00000000-0000-4000-8000-0000000000a2', '00000000-0000-4000-8000-00000000001b');
+  insert into checks (check_name, passed) values ('anon cannot call review_move_application()', false);
+exception when insufficient_privilege then
+  insert into checks (check_name, passed) values ('anon cannot call review_move_application()', true);
 end $$;
 
 reset role;

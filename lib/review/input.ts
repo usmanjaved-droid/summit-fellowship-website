@@ -67,3 +67,37 @@ export function parseReviewInput(raw: unknown): Parsed {
     value: { applicationId, scores: clean, recommendation: recommendation as Recommendation | null, comments, submit },
   };
 }
+
+/* ---------- Admin inputs ---------- */
+
+export const NAME_MAX = 100;
+export const NAME_REQUIRED = "Enter the reviewer's name.";
+export const NAME_TOO_LONG = `The name can be at most ${NAME_MAX} characters.`;
+export const EMAIL_INVALID = 'Enter a valid email address.';
+export const DEADLINE_MAX = 100;
+export const DEADLINE_TOO_LONG = `The deadline can be at most ${DEADLINE_MAX} characters.`;
+
+// One @, no spaces, a dot in the domain. Supabase Auth applies its own stricter check as well.
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const EMAIL_MAX = 254;
+
+/** Name and email for a new reviewer: name trimmed, email trimmed and lowercased (as stored). */
+export function parseNewReviewer(raw: unknown): { ok: true; value: { name: string; email: string } } | { ok: false; error: string } {
+  if (!isPlainObject(raw) || typeof raw.name !== 'string' || typeof raw.email !== 'string') {
+    return { ok: false, error: INVALID_INPUT };
+  }
+  const name = raw.name.trim();
+  const email = raw.email.trim().toLowerCase();
+  if (!name) return { ok: false, error: NAME_REQUIRED };
+  if (name.length > NAME_MAX) return { ok: false, error: NAME_TOO_LONG };
+  if (email.length > EMAIL_MAX || !EMAIL.test(email)) return { ok: false, error: EMAIL_INVALID };
+  return { ok: true, value: { name, email } };
+}
+
+/** The review deadline as free text shown to reviewers (e.g. "15 January 2027"); empty clears it. */
+export function parseDeadline(raw: unknown): { ok: true; value: string } | { ok: false; error: string } {
+  if (typeof raw !== 'string') return { ok: false, error: INVALID_INPUT };
+  const value = raw.trim();
+  if (value.length > DEADLINE_MAX) return { ok: false, error: DEADLINE_TOO_LONG };
+  return { ok: true, value };
+}

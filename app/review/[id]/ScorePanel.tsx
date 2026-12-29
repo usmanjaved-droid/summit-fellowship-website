@@ -61,10 +61,11 @@ export function ScorePanel({ applicationId, editable, locked, review }: Props) {
         return;
       }
       const status = submit ? 'submitted' : 'draft';
+      const wasSubmitted = saved.status === 'submitted';
       setSaved({ scores, recommendation, comments, status });
       if (submit) {
         setEditing(false);
-        setNotice('Review submitted.');
+        setNotice(wasSubmitted ? 'Submission updated.' : 'Review submitted.');
       } else {
         setNotice('Draft saved.');
       }
@@ -225,15 +226,15 @@ export function ScorePanel({ applicationId, editable, locked, review }: Props) {
 
       {messages}
 
-      {reopened && (
-        <p className={`t-body-sm ${styles.dimNote}`}>Saving a draft takes this review back to Draft until you submit it again.</p>
-      )}
       <div className={styles.actions}>
-        <Button type="button" variant="hollow" size="sm" disabled={pending} onClick={() => save(false)}>
-          Save draft
-        </Button>
+        {/* A reopened submitted review stays submitted: it can only be updated, not turned back into a draft. */}
+        {!reopened && (
+          <Button type="button" variant="hollow" size="sm" disabled={pending} onClick={() => save(false)}>
+            Save draft
+          </Button>
+        )}
         <Button type="submit" size="sm" disabled={pending}>
-          {pending ? 'Saving…' : 'Submit'}
+          {pending ? 'Saving…' : reopened ? 'Update submission' : 'Submit'}
         </Button>
         {reopened && (
           <Button type="button" variant="cancel" size="sm" disabled={pending} onClick={cancelEdit}>

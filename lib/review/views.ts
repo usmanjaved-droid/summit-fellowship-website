@@ -26,8 +26,11 @@ export function viewMatcher(view: string, me: string): ((it: ListItem) => boolea
     const id = view.slice(REVIEWER_PREFIX.length);
     return (it) => it.reviewerId === id;
   }
-  const outcome = OUTCOME_VIEWS[view];
-  if (outcome) return (it) => outcomeOf(it) === outcome;
+  // Own keys only: "constructor" and friends are inherited from Object.prototype, not views.
+  if (Object.hasOwn(OUTCOME_VIEWS, view)) {
+    const outcome = OUTCOME_VIEWS[view];
+    return (it) => outcomeOf(it) === outcome;
+  }
   return null;
 }
 

@@ -43,8 +43,12 @@ export default async function ApplicationPage({
   const nav = neighbours(items, id, rawView, reviewer.id);
 
   const mine = app.reviewerId === reviewer.id;
-  // Others' drafts stay private (the admin can read them, but the page shows only submitted reviews).
-  const shown = mine ? review : review?.status === 'submitted' ? review : null;
+  // A review row is the viewer's own only if they wrote it; a row by someone else is never shown as
+  // theirs (and never editable here). Others' drafts stay private: the admin can read them, but this
+  // page shows only submitted reviews (drafts appear in the admin's results table).
+  const own = mine && review?.reviewerId === reviewer.id ? review : null;
+  const foreign = review && review.reviewerId !== reviewer.id ? review : null;
+  const shown = own ?? (review?.status === 'submitted' ? review : null);
 
   const role = typeof app.answers.B2 === 'string' ? app.answers.B2.trim() : '';
   const sector = app.answers.A8 ? displayAnswer(question('A8'), app.answers.A8) : '';
@@ -136,7 +140,7 @@ export default async function ApplicationPage({
           <ScorePanel
             key={id}
             applicationId={id}
-            editable={mine && !settings.locked}
+            editable={mine && !foreign && !settings.locked}
             locked={settings.locked}
             review={
               shown

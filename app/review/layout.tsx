@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import Link from 'next/link';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getReviewer } from '@/lib/review/supabase';
@@ -35,6 +36,18 @@ export default async function ReviewLayout({ children }: { children: ReactNode }
           Signed in as <strong>{reviewer.name}</strong>
         </span>
         <span aria-hidden="true">·</span>
+        {reviewer.isAdmin && (
+          <>
+            <Link href="/review" className={styles.barLink}>
+              Applications
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link href="/review/admin" className={styles.barLink}>
+              Admin
+            </Link>
+            <span aria-hidden="true">·</span>
+          </>
+        )}
         <form action={signOut}>
           <button type="submit" className={styles.signOut}>
             Sign out

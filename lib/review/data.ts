@@ -1,6 +1,7 @@
 import 'server-only';
 import { createReviewClient } from './supabase';
 import { DIMENSIONS, totalScore, type Recommendation, type Scores } from './scoring';
+import { buildResults, type AdminResult } from './results';
 import type { Answers } from '@/lib/application/types';
 
 /**
@@ -179,5 +180,44 @@ export async function getSettings(): Promise<{ locked: boolean; deadline: string
   const supabase = await createReviewClient();
   const { data, error } = await supabase.from('review_settings').select('locked, deadline').eq('id', 1).maybeSingle();
   if (error) fail('settings', error);
-  return { locked: data?.locked ?? false, deadline: data?.deadline ?? '' };
+  // A missing settings row counts as locked, as in the database's write rule (fails closed).
+  return { locked: data?.locked ?? true, deadline: data?.deadline ?? '' };
+}
+
+export type AdminReviewer = { id: string; name: string; email: string; isAdmin: boolean; hasLogin: boolean };
+
+/**
+ * Everything the admin page and the results download need: every reviewer, and one result row per
+ * application. Row-level security lets the admin read drafts too; callers must check isAdmin first.
+ */
+export async function loadAdminData(): Promise<{ reviewers: AdminReviewer[]; results: AdminResult[] }> {
+  const supabase = await createReviewClient();
+  const [apps, reviewers, assignments, scores] = await Promise.all([
+    supabase.from('review_applications').select('id, org_name, submitted_at, answers').order('submitted_at', { ascending: true }),
+    supabase.from('review_reviewers').select('id, name, email, is_admin, user_id').order('created_at', { ascending: true }),
+    supabase.from('review_assignments').select('application_id, reviewer_id'),
+    supabase.from('review_scores').select('*'),
+  ]);
+  if (apps.error) fail('applications', apps.error);
+  if (reviewers.error) fail('reviewers', reviewers.error);
+  if (assignments.error) fail('assignments', assignments.error);
+  if (scores.error) fail('reviews', scores.error);
+
+  const people: AdminReviewer[] = (reviewers.data ?? []).map((r) => ({
+    id: r.id,
+    name: r.name,
+    email: r.email,
+    isAdmin: r.is_admin,
+    hasLogin: r.user_id !== null,
+  }));
+  const results = buildResults({
+    apps: (apps.data ?? []).map((row) => {
+      const answers = (row.answers ?? {}) as Answers;
+      return { id: row.id, org: orgOf(answers, row.org_name), sector: sectorOf(answers) };
+    }),
+    reviewers: people,
+    assignments: (assignments.data ?? []).map((a) => ({ applicationId: a.application_id, reviewerId: a.reviewer_id })),
+    reviews: (scores.data ?? []).map((r) => toReviewRow(r as ScoreRecord)),
+  });
+  return { reviewers: people, results };
 }
