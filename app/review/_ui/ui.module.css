@@ -1,0 +1,315 @@
+/* Shared pieces of the reviewers' portal (bits.tsx): welcome band, tiles, bars, badges, labels.
+   Friends of Pakistan tokens only, square corners. */
+
+/* ---------- Welcome band ---------- */
+
+.band {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-8);
+  padding: var(--space-10) var(--space-10) var(--space-9);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* The design system's yellow caption rule along the top. */
+.band::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: var(--border-4);
+  background: var(--primary);
+}
+
+.bandMain {
+  min-width: 0;
+}
+
+.bandEyebrow {
+  margin: 0 0 var(--space-3);
+  color: var(--primary);
+}
+
+.bandTitle {
+  margin: 0 0 var(--space-5);
+  color: var(--ink-brand);
+  overflow-wrap: anywhere;
+}
+
+.bandAside {
+  min-width: 0;
+  padding: var(--space-4) var(--space-5);
+  border: var(--border-1) solid var(--line);
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+}
+
+.bandAside strong {
+  display: block;
+  color: var(--ink);
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+@media (max-width: 1024px) {
+  .band {
+    grid-template-columns: 1fr;
+    align-items: start;
+    gap: var(--space-5);
+    padding: var(--space-8) var(--space-8);
+  }
+
+  .bandAside {
+    justify-self: start;
+  }
+}
+
+@media (max-width: 640px) {
+  .band {
+    padding: var(--space-8) var(--space-5) var(--space-6);
+  }
+}
+
+/* ---------- Progress bar ---------- */
+
+.progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+
+.progressTrack {
+  position: relative;
+  flex: 1 1 220px;
+  max-width: 420px;
+  height: var(--space-2);
+  background: var(--gray-200);
+  overflow: hidden;
+}
+
+.progressFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--brand-green);
+  transition: width 300ms var(--ease);
+}
+
+.progressLabel {
+  color: var(--ink-soft);
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+
+/* On the deep-green band: a faint white track and a yellow fill. */
+.progressDark .progressTrack {
+  background: var(--line);
+}
+
+.progressDark .progressFill {
+  background: var(--primary);
+}
+
+.progressDark .progressLabel {
+  color: var(--ink);
+}
+
+/* ---------- Summary tiles ---------- */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+  margin: var(--space-5) 0 var(--space-10);
+  padding: 0;
+  list-style: none;
+}
+
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-5) var(--space-6);
+  background: var(--white);
+  border: var(--border-1) solid var(--gray-200);
+  border-top: var(--border-4) solid var(--gray-300);
+}
+
+.tile[data-tone='accent'] {
+  border-top-color: var(--brand-green);
+}
+
+.tile[data-tone='muted'] {
+  border-top-color: var(--primary);
+}
+
+.tileValue {
+  font-family: var(--serif);
+  font-weight: 300;
+  font-size: 2.75rem;
+  line-height: 1;
+  color: var(--ink-brand);
+}
+
+.tileLabel {
+  color: var(--ink-soft);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+@media (max-width: 1024px) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .tiles {
+    gap: var(--space-2);
+    margin-bottom: var(--space-8);
+  }
+
+  .tile {
+    padding: var(--space-4);
+  }
+
+  .tileValue {
+    font-size: 2.25rem;
+  }
+}
+
+/* ---------- Status badge ---------- */
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-1) solid var(--gray-300);
+  background: var(--gray-100);
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--gray-400);
+}
+
+.status[data-tone='draft'] {
+  border-color: var(--primary);
+  background: var(--white);
+  color: var(--black);
+}
+
+.status[data-tone='draft']::before {
+  background: var(--primary);
+}
+
+.status[data-tone='submitted'] {
+  border-color: var(--brand-green);
+  background: var(--brand-green);
+  color: var(--white);
+}
+
+.status[data-tone='submitted']::before {
+  background: var(--primary);
+}
+
+/* ---------- Score bar ---------- */
+
+.score {
+  display: inline-flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 64px;
+}
+
+.scoreNum {
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.scoreMax {
+  margin-left: 1px;
+  color: var(--ink-soft);
+  font-weight: 400;
+  font-size: 0.8125rem;
+}
+
+.scoreTrack {
+  position: relative;
+  display: block;
+  width: 64px;
+  height: var(--space-1);
+  background: var(--gray-200);
+}
+
+.scoreFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--brand-green);
+}
+
+/* ---------- Recommendation / outcome label ---------- */
+
+.rec {
+  display: inline-block;
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-1) solid var(--gray-300);
+  background: var(--gray-100);
+  color: var(--black);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.rec[data-tone='strong'] {
+  border-color: var(--brand-green-deep);
+  background: var(--brand-green-deep);
+  color: var(--white);
+}
+
+.rec[data-tone='yes'] {
+  border-color: var(--brand-green);
+  background: var(--white);
+  color: var(--brand-green);
+}
+
+.rec[data-tone='maybe'] {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--black);
+}
+
+.rec[data-tone='no'] {
+  border-color: var(--gray-300);
+  border-left: var(--border-4) solid var(--danger-600);
+  background: var(--white);
+  color: var(--black);
+}
+
+.dash {
+  color: var(--ink-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .progressFill {
+    transition: none;
+  }
+}
