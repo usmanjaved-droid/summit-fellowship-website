@@ -274,9 +274,9 @@ describe('removeReviewer', () => {
 });
 
 describe('runAssignment', () => {
-  it('refuses when there are no reviewers (admins do not count)', async () => {
+  it('refuses when there are no reviewers', async () => {
     state.responses['review_applications.select'] = { data: [{ id: 'a1' }] };
-    state.responses['review_reviewers.select'] = { data: [{ id: 'owner', is_admin: true }] };
+    state.responses['review_reviewers.select'] = { data: [] };
     expect(await runAssignment()).toEqual({ ok: false, error: NO_REVIEWERS });
   });
 
@@ -306,9 +306,9 @@ describe('runAssignment', () => {
     expect(rows.map((x) => x.application_id).sort()).toEqual(apps.slice(1).map((a) => a.id));
     const r1 = rows.filter((x) => x.reviewer_id === 'r1').length;
     const r2 = rows.filter((x) => x.reviewer_id === 'r2').length;
-    // r1 already had one, so totals end level at 4 and 5 (or 5 and 4).
-    expect([r1 + 1, r2].sort()).toEqual([4, 5]);
-    expect(rows.some((x) => x.reviewer_id === 'owner')).toBe(false);
+    const owner = rows.filter((x) => x.reviewer_id === 'owner').length;
+    // Admins review too: r1 already had one, so all three end level at 3.
+    expect([r1 + 1, r2, owner]).toEqual([3, 3, 3]);
   });
 });
 

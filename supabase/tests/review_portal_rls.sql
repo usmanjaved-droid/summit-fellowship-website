@@ -507,12 +507,21 @@ insert into checks (check_name, passed)
 select 'moving to the current reviewer changes nothing',
   public.review_move_application('00000000-0000-4000-8000-0000000000a2', '00000000-0000-4000-8000-00000000001b') = false;
 
+-- Admins review too (20261230000000_review_admins_review.sql): moving to an admin works. The move is
+-- undone straight away (the raised exception rolls back this block) so later checks see app2 unchanged.
 do $$
+declare
+  v_moved boolean;
 begin
-  perform public.review_move_application('00000000-0000-4000-8000-0000000000a2', '00000000-0000-4000-8000-00000000001d');
-  insert into checks (check_name, passed) values ('cannot move an application to an admin', false);
-exception when no_data_found then
-  insert into checks (check_name, passed) values ('cannot move an application to an admin', true);
+  begin
+    v_moved := public.review_move_application('00000000-0000-4000-8000-0000000000a2', '00000000-0000-4000-8000-00000000001d');
+    raise exception 'undo' using errcode = 'P0001', detail = v_moved::text;
+  exception when raise_exception then
+    get stacked diagnostics v_moved = pg_exception_detail;
+  end;
+  insert into checks (check_name, passed) values ('can move an application to an admin (admins review too)', coalesce(v_moved, false));
+exception when others then
+  insert into checks (check_name, passed) values ('can move an application to an admin (admins review too)', false);
 end $$;
 
 do $$
