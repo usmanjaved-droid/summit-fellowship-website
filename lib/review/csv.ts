@@ -32,9 +32,12 @@ const HEADER = [
 
 type Cell = string | number | null | undefined;
 
+const FORMULA_TRIGGER = /^[=+\-@\t\r]/;
+
 function escapeCell(value: Cell): string {
   if (value === null || value === undefined) return '';
-  const text = String(value);
+  const text =
+    typeof value === 'string' && FORMULA_TRIGGER.test(value) ? `'${value}` : String(value);
   if (/[,"\r\n]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
 }

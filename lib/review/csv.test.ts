@@ -98,4 +98,35 @@ describe('resultsToCsv', () => {
     const cells = csv.slice(BOM.length).split('\r\n')[1].split(',');
     expect(cells.slice(4, 9)).toEqual(['5', '4', '3', '2', '1']);
   });
+
+  it('neutralises spreadsheet formulas in free-text cells with a leading apostrophe', () => {
+    const org = resultsToCsv([row({ org: '=SUM(A1)' })]);
+    expect(org.slice(BOM.length).split('\r\n')[1].startsWith("'=SUM(A1),")).toBe(true);
+
+    const at = resultsToCsv([row({ comments: '@x' })]);
+    expect(at.slice(BOM.length).split('\r\n')[1].endsWith(",'@x")).toBe(true);
+
+    const minus = resultsToCsv([row({ comments: '-start' })]);
+    expect(minus.slice(BOM.length).split('\r\n')[1].endsWith(",'-start")).toBe(true);
+
+    const plus = resultsToCsv([row({ comments: '+1+1' })]);
+    expect(plus).toContain(",'+1+1");
+
+    const tab = resultsToCsv([row({ comments: '\tcmd' })]);
+    expect(tab).toContain(",'\tcmd");
+  });
+
+  it('prefixes and quotes a formula that also contains commas and quotes', () => {
+    const csv = resultsToCsv([row({ comments: '=HYPERLINK("http://evil","x")' })]);
+    expect(csv).toContain(`,"'=HYPERLINK(""http://evil"",""x"")"`);
+  });
+
+  it('leaves numeric cells and ordinary text unchanged', () => {
+    const csv = resultsToCsv([row({ org: 'Plain Org', comments: 'Good: 4-5 stars', total: 0 })]);
+    const line = csv.slice(BOM.length).split('\r\n')[1];
+    expect(line.startsWith('Plain Org,')).toBe(true);
+    expect(line.endsWith(',Good: 4-5 stars')).toBe(true);
+    expect(line).not.toContain("'");
+    expect(line.split(',')[9]).toBe('0');
+  });
 });
