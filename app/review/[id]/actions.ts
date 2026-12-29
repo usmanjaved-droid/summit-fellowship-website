@@ -12,6 +12,7 @@ import {
   statusChangeError,
 } from '@/lib/review/input';
 import { isSubmittable, type DimensionKey, type Recommendation } from '@/lib/review/scoring';
+import { revalidatePath } from 'next/cache';
 
 export type SaveReviewInput = {
   applicationId: string;
@@ -68,7 +69,7 @@ export async function saveReview(input: SaveReviewInput): Promise<SaveReviewResu
 
   if (!existing.data) {
     const { error } = await supabase.from('review_scores').insert({ application_id: applicationId, reviewer_id: reviewer.id, ...fields });
-    if (!error) return { ok: true };
+    if (!error) return saved();
     // Unique violation: another tab saved first, so the row now exists; update it instead.
     if (error.code !== '23505') return refused('insert', error, supabase);
   }
@@ -87,6 +88,12 @@ export async function saveReview(input: SaveReviewInput): Promise<SaveReviewResu
     // Row-level security filters the update silently: no row back means the write was not allowed.
     return refused('update', { code: 'no-rows', message: 'update matched no row' }, supabase);
   }
+  return saved();
+}
+
+/** A saved review changes what the list and other pages show, so their cached copies are dropped. */
+function saved(): SaveReviewResult {
+  revalidatePath('/review', 'layout');
   return { ok: true };
 }
 

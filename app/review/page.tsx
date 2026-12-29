@@ -1,11 +1,9 @@
-import { Fragment } from 'react';
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getReviewer } from '@/lib/review/supabase';
 import { REVIEW_LOGIN } from '@/lib/review/paths';
-import { getSettings, assignedReviewers, listApplications, type ListItem } from '@/lib/review/data';
-import { DEFAULT_VIEW, OUTCOME_VIEWS, listHref, reviewerView, viewMatcher } from '@/lib/review/views';
-import { ApplicationsTable } from './ApplicationsTable';
+import { getSettings, assignedReviewers, listApplications } from '@/lib/review/data';
+import { DEFAULT_VIEW, OUTCOME_VIEWS, reviewerView, viewMatcher } from '@/lib/review/views';
+import { ApplicationsList, type ListFilter } from './ApplicationsList';
 import { PortalBand, ProgressBar, StatTiles } from './_ui/bits';
 import styles from './review.module.css';
 
@@ -33,14 +31,13 @@ export default async function ReviewHomePage({ searchParams }: { searchParams: P
   const mineNotStarted = mine.filter((it) => it.status === 'Not started').length;
   const firstName = reviewer.name.trim().split(/\s+/)[0] || reviewer.name;
 
-  const filters: { key: string; label: string; group: string; match: (it: ListItem) => boolean }[] = [
+  const filters: ListFilter[] = [
     { key: 'mine', label: 'Mine', group: 'scope' },
     { key: 'all', label: 'All', group: 'scope' },
     ...reviewers.map((r) => ({ key: reviewerView(r.id), label: r.name, group: 'reviewer' })),
     ...Object.entries(OUTCOME_VIEWS).map(([key, outcome]) => ({ key, label: outcome, group: 'outcome' })),
-  ].map((f) => ({ ...f, match: viewMatcher(f.key, reviewer.id)! }));
-  const active = filters.find((f) => f.key === view) ?? filters[0];
-  const shown = items.filter(active.match);
+  ];
+  const initialView = filters.some((f) => f.key === view) && viewMatcher(view, reviewer.id) ? view : DEFAULT_VIEW;
 
   return (
     <>
@@ -83,21 +80,7 @@ export default async function ReviewHomePage({ searchParams }: { searchParams: P
       />
 
       <h2 className={`t-heading-3 ${styles.listTitle}`}>Applications</h2>
-      <nav aria-label="Filter applications" className={styles.tabs}>
-        {filters.map((f, i) => (
-          <Fragment key={f.key}>
-            {i > 0 && filters[i - 1].group !== f.group && <span className={styles.tabDivider} aria-hidden="true" />}
-            <Link href={listHref(f.key)} className={styles.tab} aria-current={f.key === active.key ? 'true' : undefined}>
-              {f.label} <span className={styles.tabCount}>
-                <span className="sr-only">(</span>
-                {items.filter(f.match).length}
-                <span className="sr-only">)</span>
-              </span>
-            </Link>
-          </Fragment>
-        ))}
-      </nav>
-      <ApplicationsTable items={shown} view={active.key} />
+      <ApplicationsList items={items} filters={filters} initialView={initialView} reviewerId={reviewer.id} />
     </>
   );
 }
