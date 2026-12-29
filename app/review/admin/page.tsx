@@ -14,9 +14,11 @@ import {
   AssignButton,
   DeadlineForm,
   LockToggle,
+  MakeAdminButton,
   MoveSelect,
   RemoveReviewerButton,
   ResetPasswordButton,
+  ReviewingToggle,
 } from './AdminPanels';
 import { PortalBand, ProgressBar, RecLabel, ScoreBar, StatTiles, StatusBadge } from '../_ui/bits';
 import shared from '../review.module.css';
@@ -54,8 +56,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   const filters = parseResultFilters(params);
   const shown = filterResults(results, filters);
 
-  // Everyone who reviews, admins included (owner decision 2026-12-30: admins review too).
+  // Everyone on the portal, admins included. Only people with reviewing on get applications from
+  // Assign and appear in Move (owner decisions 2026-12-30).
   const team = reviewers;
+  const reviewing = reviewers.filter((r) => r.reviews);
   const nonAdmins = reviewers.filter((r) => !r.isAdmin);
   const progress = reviewerProgress(results, team);
   const unassigned = results.filter((r) => r.reviewerId === null).length;
@@ -111,15 +115,18 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                   <th scope="col">Name</th>
                   <th scope="col">Email</th>
                   <th scope="col">Submitted / assigned</th>
+                  <th scope="col">Reviewing</th>
                   <th scope="col">Login</th>
-                  <th scope="col">Remove</th>
+                  <th scope="col">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {team.map((r) => {
                   const p = progress.find((x) => x.id === r.id)!;
+                  // Rule: an admin's password can be reset only by that admin; reviewers' by any admin.
+                  const canReset = !r.isAdmin || r.id === reviewer.id;
                   return (
-                    <tr key={r.id}>
+                    <tr key={r.id} className={r.reviews ? undefined : styles.offRow}>
                       <td>
                         <span className={styles.person}>
                           <span className={styles.initials} aria-hidden="true">
@@ -130,6 +137,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                             <span className={styles.role} data-admin={r.isAdmin ? 'true' : undefined}>
                               {r.isAdmin ? 'Admin' : 'Reviewer'}
                             </span>
+                            {!r.reviews && <span className={styles.offNote}>Not reviewing</span>}
                           </span>
                         </span>
                       </td>
@@ -138,16 +146,26 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                         <ProgressBar value={p.submitted} max={p.assigned} label={`${p.submitted} / ${p.assigned}`} />
                       </td>
                       <td>
-                        {r.isAdmin ? (
-                          <span className={shared.soft}>—</span>
-                        ) : r.hasLogin ? (
+                        <ReviewingToggle reviewerId={r.id} name={r.name} on={r.reviews} />
+                      </td>
+                      <td>
+                        {canReset && r.hasLogin ? (
                           <ResetPasswordButton reviewerId={r.id} name={r.name} />
-                        ) : (
+                        ) : canReset ? (
                           <span className={shared.soft}>No login</span>
+                        ) : (
+                          <span className={shared.soft}>—</span>
                         )}
                       </td>
                       <td>
-                        {r.isAdmin ? <span className={shared.soft}>—</span> : <RemoveReviewerButton reviewerId={r.id} name={r.name} />}
+                        {r.isAdmin ? (
+                          <span className={shared.soft}>—</span>
+                        ) : (
+                          <div className={styles.actions}>
+                            <MakeAdminButton reviewerId={r.id} name={r.name} />
+                            <RemoveReviewerButton reviewerId={r.id} name={r.name} />
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -173,7 +191,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           <p className="t-body">
             {unassigned === 0
               ? 'Every application has a reviewer.'
-              : `${unassigned} ${unassigned === 1 ? 'application has' : 'applications have'} no reviewer yet. Assigning shares them out at random, evenly, topping up reviewers with fewer first. Applications that already have a reviewer stay where they are.`}
+              : `${unassigned} ${unassigned === 1 ? 'application has' : 'applications have'} no reviewer yet. Assigning shares them out at random, evenly, among the ${reviewing.length} ${reviewing.length === 1 ? 'person' : 'people'} with reviewing on, topping up those with fewer first. Applications that already have a reviewer stay where they are.`}
           </p>
           <AssignButton unassigned={unassigned} />
         </section>
@@ -313,7 +331,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                     </td>
                     <td className={styles.comments}>{r.comments.trim() || '—'}</td>
                     <td>
-                      <MoveSelect applicationId={r.id} org={r.org} currentReviewerId={r.reviewerId} reviewers={team} />
+                      <MoveSelect applicationId={r.id} org={r.org} currentReviewerId={r.reviewerId} reviewers={reviewing} />
                     </td>
                   </tr>
                 ))}

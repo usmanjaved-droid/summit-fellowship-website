@@ -53,6 +53,8 @@ vi.mock('./supabase', () => ({
 import {
   ACCOUNT_EXISTS,
   ADMINS_ONLY,
+  ALREADY_ADMIN,
+  CANNOT_RESET_ADMIN,
   ADMIN_UNAVAILABLE,
   CANNOT_REMOVE_ADMIN,
   CANNOT_REMOVE_SELF,
@@ -65,12 +67,14 @@ import {
   TOO_MANY,
   UNKNOWN_TARGET,
   addReviewer,
+  makeAdmin,
   moveApplication,
   removeReviewer,
   resetPassword,
   runAssignment,
   setDeadline,
   setLocked,
+  setReviewing,
 } from './admin';
 import { EMAIL_INVALID } from './input';
 
@@ -105,6 +109,8 @@ describe('every admin action', () => {
     ['moveApplication', () => moveApplication(UUID_A, UUID_B)],
     ['setLocked', () => setLocked(true)],
     ['setDeadline', () => setDeadline('15 January 2027')],
+    ['setReviewing', () => setReviewing(UUID_A, false)],
+    ['makeAdmin', () => makeAdmin(UUID_A)],
   ];
   for (const [name, run] of actions) {
     it(`${name} refuses a reviewer who is not the admin, and a signed-out caller`, async () => {
@@ -178,7 +184,7 @@ describe('addReviewer', () => {
 
 describe('resetPassword', () => {
   it('sets a new generated password on the reviewer login', async () => {
-    state.responses['review_reviewers.select'] = { data: { user_id: 'user-a', is_admin: false } };
+    state.responses['review_reviewers.select'] = { data: { id: UUID_A, user_id: 'user-a', is_admin: false } };
     const r = await resetPassword(UUID_A);
     expect(r).toMatchObject({ ok: true });
     const password = (r as { password: string }).password;
@@ -186,14 +192,102 @@ describe('resetPassword', () => {
     expect(state.auth.updateUserById).toHaveBeenCalledWith('user-a', { password });
   });
 
-  it('refuses admins, unknown ids and a missing secret key', async () => {
-    state.responses['review_reviewers.select'] = { data: { user_id: 'owner', is_admin: true } };
-    expect(await resetPassword(UUID_A)).toMatchObject({ ok: false });
+  it('refuses another admin, unknown ids and a missing secret key', async () => {
+    state.responses['review_reviewers.select'] = { data: { id: UUID_A, user_id: 'other-admin', is_admin: true } };
+    expect(await resetPassword(UUID_A)).toEqual({ ok: false, error: CANNOT_RESET_ADMIN });
     expect(await resetPassword('not-a-uuid')).toMatchObject({ ok: false });
-    state.responses['review_reviewers.select'] = { data: { user_id: 'user-a', is_admin: false } };
+    state.responses['review_reviewers.select'] = { data: { id: UUID_A, user_id: 'user-a', is_admin: false } };
     vi.stubEnv('SUPABASE_SECRET_KEY', '');
     expect(await resetPassword(UUID_A)).toEqual({ ok: false, error: SECRET_MISSING });
     expect(state.auth.updateUserById).not.toHaveBeenCalled();
+  });
+});
+
+describe('resetPassword for admins', () => {
+  it('lets an admin reset their own password', async () => {
+    state.reviewer = { ...ADMIN, id: UUID_A };
+    state.responses['review_reviewers.select'] = { data: { id: UUID_A, user_id: 'me', is_admin: true } };
+    const r = await resetPassword(UUID_A);
+    expect(r).toMatchObject({ ok: true });
+    expect(state.auth.updateUserById).toHaveBeenCalledWith('me', { password: (r as { password: string }).password });
+  });
+
+  it("never resets another admin's password", async () => {
+    state.reviewer = { ...ADMIN, id: UUID_B };
+    state.responses['review_reviewers.select'] = { data: { id: UUID_A, user_id: 'other', is_admin: true } };
+    expect(await resetPassword(UUID_A)).toEqual({ ok: false, error: CANNOT_RESET_ADMIN });
+    expect(state.auth.updateUserById).not.toHaveBeenCalled();
+  });
+});
+
+describe('setReviewing', () => {
+  beforeEach(() => {
+    state.responses['review_reviewers.select'] = { data: { id: UUID_A, name: 'Sara Khan' } };
+  });
+
+  it('calls the database function and reports how many went back to unassigned', async () => {
+    state.rpc = { data: 3, error: null };
+    expect(await setReviewing(UUID_A, false)).toEqual({ ok: true, unassigned: 3 });
+    expect(state.calls).toContainEqual({ table: 'rpc', op: 'review_set_reviewing', args: [{ p_reviewer_id: UUID_A, p_on: false }] });
+    state.rpc = { data: 0, error: null };
+    expect(await setReviewing(UUID_A, true)).toEqual({ ok: true, unassigned: 0 });
+  });
+
+  it('names the person and the count when reviews are already started', async () => {
+    state.rpc = { data: null, error: { code: 'P0001', message: '2 application(s) with a review started', hint: '2' } as never };
+    expect(await setReviewing(UUID_A, false)).toEqual({
+      ok: false,
+      error: 'Sara Khan has 2 applications with a review started. Move them to someone else first.',
+    });
+    state.rpc = { data: null, error: { code: 'P0001', message: '1 application(s) with a review started' } };
+    expect(await setReviewing(UUID_A, false)).toEqual({
+      ok: false,
+      error: 'Sara Khan has 1 application with a review started. Move it to someone else first.',
+    });
+  });
+
+  it('maps an unknown person and a refused caller', async () => {
+    state.rpc = { data: null, error: { code: 'P0002', message: 'no such reviewer' } };
+    expect(await setReviewing(UUID_A, false)).toEqual({ ok: false, error: UNKNOWN_TARGET });
+    state.rpc = { data: null, error: { code: '42501', message: 'only an admin' } };
+    expect(await setReviewing(UUID_A, false)).toEqual({ ok: false, error: ADMINS_ONLY });
+    state.rpc = { data: null, error: { code: 'XX000', message: 'boom' } };
+    expect(await setReviewing(UUID_A, false)).toEqual({ ok: false, error: ADMIN_UNAVAILABLE });
+    state.responses['review_reviewers.select'] = { data: null };
+    expect(await setReviewing(UUID_A, false)).toEqual({ ok: false, error: UNKNOWN_TARGET });
+  });
+
+  it('refuses bad input before calling the database', async () => {
+    expect(await setReviewing('nope', false)).toMatchObject({ ok: false });
+    expect(await setReviewing(UUID_A, 'off')).toMatchObject({ ok: false });
+    expect(state.calls).toEqual([]);
+  });
+});
+
+describe('makeAdmin', () => {
+  const updates = () => state.calls.filter((c) => c.table === 'review_reviewers' && c.op === 'update').map((c) => c.args[0]);
+
+  it('makes a reviewer an admin with the admin session', async () => {
+    state.responses['review_reviewers.select'] = { data: { id: UUID_A, is_admin: false } };
+    state.responses['review_reviewers.update'] = { data: [{ id: UUID_A }] };
+    expect(await makeAdmin(UUID_A)).toEqual({ ok: true });
+    expect(updates()).toEqual([{ is_admin: true }]);
+    expect(state.calls).toContainEqual({ table: 'review_reviewers', op: 'eq', args: ['id', UUID_A] });
+  });
+
+  it('refuses someone who is already an admin, an unknown id and a bad id', async () => {
+    state.responses['review_reviewers.select'] = { data: { id: UUID_A, is_admin: true } };
+    expect(await makeAdmin(UUID_A)).toEqual({ ok: false, error: ALREADY_ADMIN });
+    state.responses['review_reviewers.select'] = { data: null };
+    expect(await makeAdmin(UUID_A)).toEqual({ ok: false, error: UNKNOWN_TARGET });
+    expect(await makeAdmin('nope')).toMatchObject({ ok: false });
+    expect(updates()).toEqual([]);
+  });
+
+  it('reports an update that row-level security filtered out', async () => {
+    state.responses['review_reviewers.select'] = { data: { id: UUID_A, is_admin: false } };
+    state.responses['review_reviewers.update'] = { data: [] };
+    expect(await makeAdmin(UUID_A)).toEqual({ ok: false, error: ADMIN_UNAVAILABLE });
   });
 });
 
@@ -283,7 +377,7 @@ describe('runAssignment', () => {
   it('refuses when everything is already assigned', async () => {
     state.responses['review_applications.select'] = { data: [{ id: 'a1' }] };
     state.responses['review_assignments.select'] = { data: [{ application_id: 'a1', reviewer_id: 'r1' }] };
-    state.responses['review_reviewers.select'] = { data: [{ id: 'r1', is_admin: false }] };
+    state.responses['review_reviewers.select'] = { data: [{ id: 'r1', reviews: true }] };
     expect(await runAssignment()).toEqual({ ok: false, error: NOTHING_TO_ASSIGN });
   });
 
@@ -293,9 +387,10 @@ describe('runAssignment', () => {
     state.responses['review_assignments.select'] = { data: [{ application_id: 'a0', reviewer_id: 'r1' }] };
     state.responses['review_reviewers.select'] = {
       data: [
-        { id: 'r1', is_admin: false },
-        { id: 'r2', is_admin: false },
-        { id: 'owner', is_admin: true },
+        { id: 'r1', reviews: true },
+        { id: 'r2', reviews: true },
+        { id: 'owner', reviews: true },
+        { id: 'off', reviews: false },
       ],
     };
     const r = await runAssignment();
@@ -309,6 +404,15 @@ describe('runAssignment', () => {
     const owner = rows.filter((x) => x.reviewer_id === 'owner').length;
     // Admins review too: r1 already had one, so all three end level at 3.
     expect([r1 + 1, r2, owner]).toEqual([3, 3, 3]);
+    // Someone with reviewing off gets nothing.
+    expect(rows.some((x) => x.reviewer_id === 'off')).toBe(false);
+  });
+
+  it('refuses when nobody has reviewing on', async () => {
+    state.responses['review_applications.select'] = { data: [{ id: 'a1' }] };
+    state.responses['review_reviewers.select'] = { data: [{ id: 'r1', reviews: false }] };
+    expect(await runAssignment()).toEqual({ ok: false, error: NO_REVIEWERS });
+    expect(inserts('review_assignments')).toEqual([]);
   });
 });
 

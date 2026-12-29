@@ -28,6 +28,14 @@ export async function removeReviewer(reviewerId: string) {
   return thenRefresh(admin.removeReviewer(reviewerId));
 }
 
+export async function setReviewing(reviewerId: string, on: boolean) {
+  return thenRefresh(admin.setReviewing(reviewerId, on));
+}
+
+export async function makeAdmin(reviewerId: string) {
+  return thenRefresh(admin.makeAdmin(reviewerId));
+}
+
 export async function runAssignment() {
   return thenRefresh(admin.runAssignment());
 }

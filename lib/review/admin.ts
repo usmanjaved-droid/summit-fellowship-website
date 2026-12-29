@@ -19,7 +19,7 @@ export const DUPLICATE_EMAIL = 'There is already a reviewer with this email.';
 export const ACCOUNT_EXISTS = 'This email already has a login account. Use a different email, or ask the developer to link it.';
 export const TOO_MANY = 'There are already six reviewers.';
 export const NO_LOGIN = 'This reviewer has no login account.';
-export const NO_REVIEWERS = 'Add at least one reviewer first.';
+export const NO_REVIEWERS = 'Nobody is on the reviewers list. Add a reviewer or turn reviewing on for someone first.';
 export const NOTHING_TO_ASSIGN = 'Every application is already assigned.';
 export const ASSIGNED_MEANWHILE = 'Some applications were assigned in the meantime. Reload the page and try again.';
 export const SAME_REVIEWER = 'This application is already with that reviewer.';
@@ -28,12 +28,21 @@ export const ADMIN_UNAVAILABLE = 'Could not save just now. Please try again in a
 export const HAS_APPLICATIONS = 'This reviewer already has applications. Move them to someone else first.';
 export const CANNOT_REMOVE_ADMIN = 'An admin cannot be removed here.';
 export const CANNOT_REMOVE_SELF = 'You cannot remove yourself.';
+export const CANNOT_RESET_ADMIN = 'Only an admin can reset their own password.';
+export const ALREADY_ADMIN = 'This person is already an admin.';
+
+/** The refusal when reviewing is turned off for someone who has reviews in progress. */
+export function reviewsStartedMessage(name: string, count: number): string {
+  return count === 1
+    ? `${name} has 1 application with a review started. Move it to someone else first.`
+    : `${name} has ${count} applications with a review started. Move them to someone else first.`;
+}
 
 export const MAX_REVIEWERS = 6;
 
 export type ActionResult<T extends object = object> = ({ ok: true } & T) | { ok: false; error: string };
 
-type DbError = { code?: string; message: string };
+type DbError = { code?: string; message: string; hint?: string };
 
 function failed(what: string, error: DbError): { ok: false; error: string } {
   console.error(`[review] admin ${what} failed`, error.code, error.message);
@@ -90,15 +99,20 @@ export async function addReviewer(input: unknown): Promise<ActionResult<{ passwo
   return { ok: true, password, name, email };
 }
 
-/** Gives a reviewer (not an admin) a new generated password. */
+/**
+ * Gives someone a new generated password. Any admin may reset a reviewer's password; an admin's
+ * password may be reset only by that admin themselves.
+ */
 export async function resetPassword(reviewerId: unknown): Promise<ActionResult<{ password: string }>> {
-  if (!(await isAdmin())) return { ok: false, error: ADMINS_ONLY };
+  const me = await getReviewer();
+  if (me?.isAdmin !== true) return { ok: false, error: ADMINS_ONLY };
   if (!isUuid(reviewerId)) return { ok: false, error: INVALID_INPUT };
 
   const supabase = await createReviewClient();
-  const { data, error } = await supabase.from('review_reviewers').select('user_id, is_admin').eq('id', reviewerId).maybeSingle();
+  const { data, error } = await supabase.from('review_reviewers').select('id, user_id, is_admin').eq('id', reviewerId).maybeSingle();
   if (error) return failed('reviewer lookup', error);
-  if (!data || data.is_admin) return { ok: false, error: INVALID_INPUT };
+  if (!data) return { ok: false, error: UNKNOWN_TARGET };
+  if (data.is_admin && data.id !== me.id) return { ok: false, error: CANNOT_RESET_ADMIN };
   if (!data.user_id) return { ok: false, error: NO_LOGIN };
 
   const admin = adminClient();
@@ -108,6 +122,61 @@ export async function resetPassword(reviewerId: unknown): Promise<ActionResult<{
   const updated = await admin.auth.admin.updateUserById(data.user_id, { password });
   if (updated.error) return failed('reset password', { code: updated.error.code, message: updated.error.message });
   return { ok: true, password };
+}
+
+/** The count in review_set_reviewing's refusal: from HINT, else the number the message starts with. */
+function startedCount(error: DbError): number | null {
+  const raw = error.hint ?? error.message.match(/^(\d+)/)?.[1];
+  const n = raw === undefined ? NaN : Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+/**
+ * Turns someone's reviewing on or off (admins included). Turning it off sends their applications
+ * that have no review yet back to unassigned, and is refused while any of theirs has a review
+ * started (draft or submitted). The database function does it in one transaction.
+ */
+export async function setReviewing(reviewerId: unknown, on: unknown): Promise<ActionResult<{ unassigned: number }>> {
+  if (!(await isAdmin())) return { ok: false, error: ADMINS_ONLY };
+  if (!isUuid(reviewerId) || typeof on !== 'boolean') return { ok: false, error: INVALID_INPUT };
+
+  const supabase = await createReviewClient();
+  const person = await supabase.from('review_reviewers').select('id, name').eq('id', reviewerId).maybeSingle();
+  if (person.error) return failed('reviewer lookup', person.error);
+  if (!person.data) return { ok: false, error: UNKNOWN_TARGET };
+
+  const { data, error } = await supabase.rpc('review_set_reviewing', { p_reviewer_id: reviewerId, p_on: on });
+  if (error) {
+    if (error.code === 'P0001') {
+      const count = startedCount(error);
+      if (count !== null) return { ok: false, error: reviewsStartedMessage(person.data.name as string, count) };
+    }
+    if (error.code === 'P0002') return { ok: false, error: UNKNOWN_TARGET };
+    if (error.code === '42501') return { ok: false, error: ADMINS_ONLY };
+    return failed('set reviewing', error);
+  }
+  return { ok: true, unassigned: typeof data === 'number' ? data : 0 };
+}
+
+/**
+ * Makes a reviewer an admin. Permanent: the database refuses any API attempt to take admin rights
+ * away or remove an admin (20261230010000_review_roles.sql).
+ */
+export async function makeAdmin(reviewerId: unknown): Promise<ActionResult> {
+  if (!(await isAdmin())) return { ok: false, error: ADMINS_ONLY };
+  if (!isUuid(reviewerId)) return { ok: false, error: INVALID_INPUT };
+
+  const supabase = await createReviewClient();
+  const { data, error } = await supabase.from('review_reviewers').select('id, is_admin').eq('id', reviewerId).maybeSingle();
+  if (error) return failed('reviewer lookup', error);
+  if (!data) return { ok: false, error: UNKNOWN_TARGET };
+  if (data.is_admin) return { ok: false, error: ALREADY_ADMIN };
+
+  const updated = await supabase.from('review_reviewers').update({ is_admin: true }).eq('id', reviewerId).select('id');
+  if (updated.error) return failed('make admin', updated.error);
+  // Row-level security filters a refused update silently: no row back means nothing was saved.
+  if (!updated.data || updated.data.length === 0) return failed('make admin', { code: 'no-rows', message: 'update matched no row' });
+  return { ok: true };
 }
 
 /**
@@ -165,8 +234,9 @@ function secureRandom(): number {
 }
 
 /**
- * Spreads every unassigned application evenly and at random across the reviewers who are not
- * admins, topping up those with fewer first. Re-runnable: assigned applications are never touched.
+ * Spreads every unassigned application evenly and at random across everyone with reviewing on
+ * (admins included), topping up those with fewer first. Re-runnable: assigned applications are
+ * never touched.
  */
 export async function runAssignment(rng: () => number = secureRandom): Promise<ActionResult<{ assigned: number }>> {
   if (!(await isAdmin())) return { ok: false, error: ADMINS_ONLY };
@@ -175,14 +245,14 @@ export async function runAssignment(rng: () => number = secureRandom): Promise<A
   const [apps, assignments, reviewers] = await Promise.all([
     supabase.from('review_applications').select('id'),
     supabase.from('review_assignments').select('application_id, reviewer_id'),
-    supabase.from('review_reviewers').select('id, is_admin'),
+    supabase.from('review_reviewers').select('id, reviews'),
   ]);
   if (apps.error) return failed('applications', apps.error);
   if (assignments.error) return failed('assignments', assignments.error);
   if (reviewers.error) return failed('reviewers', reviewers.error);
 
-  // Admins review too (owner decision 2026-12-30), so everyone on the list gets a share.
-  const reviewerIds = ((reviewers.data ?? []) as { id: string; is_admin: boolean }[]).map((r) => r.id);
+  // Everyone with reviewing on gets a share, admins included (owner decisions 2026-12-30).
+  const reviewerIds = ((reviewers.data ?? []) as { id: string; reviews: boolean }[]).filter((r) => r.reviews).map((r) => r.id);
   if (reviewerIds.length === 0) return { ok: false, error: NO_REVIEWERS };
 
   const current = (assignments.data ?? []) as { application_id: string; reviewer_id: string }[];

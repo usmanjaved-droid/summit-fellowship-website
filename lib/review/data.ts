@@ -198,7 +198,8 @@ export async function getSettings(): Promise<{ locked: boolean; deadline: string
   return { locked: data?.locked ?? true, deadline: data?.deadline ?? '' };
 }
 
-export type AdminReviewer = { id: string; name: string; email: string; isAdmin: boolean; hasLogin: boolean };
+/** One person on the admin page. `reviews` is the reviewing switch: on means Assign and Move use them. */
+export type AdminReviewer = { id: string; name: string; email: string; isAdmin: boolean; hasLogin: boolean; reviews: boolean };
 
 /**
  * Everything the admin page and the results download need: every reviewer, and one result row per
@@ -208,7 +209,7 @@ export async function loadAdminData(): Promise<{ reviewers: AdminReviewer[]; res
   const supabase = await createReviewClient();
   const [apps, reviewers, assignments, scores] = await Promise.all([
     supabase.from('review_applications').select(LIST_COLUMNS).order('submitted_at', { ascending: true }),
-    supabase.from('review_reviewers').select('id, name, email, is_admin, user_id').order('created_at', { ascending: true }),
+    supabase.from('review_reviewers').select('id, name, email, is_admin, user_id, reviews').order('created_at', { ascending: true }),
     supabase.from('review_assignments').select('application_id, reviewer_id'),
     supabase.from('review_scores').select('*'),
   ]);
@@ -223,6 +224,7 @@ export async function loadAdminData(): Promise<{ reviewers: AdminReviewer[]; res
     email: r.email,
     isAdmin: r.is_admin,
     hasLogin: r.user_id !== null,
+    reviews: r.reviews !== false,
   }));
   const results = buildResults({
     apps: ((apps.data ?? []) as ListRow[]).map((row) => ({ id: row.id, ...listOrgSector(row) })),
