@@ -1,4 +1,7 @@
+'use client';
+
 import Link from 'next/link';
+import { useState } from 'react';
 import { ChevronRight, Inbox } from 'lucide-react';
 import type { ListItem } from '@/lib/review/data';
 import { applicationHref } from '@/lib/review/views';
@@ -6,6 +9,28 @@ import { RecLabel, ScoreBar, StatusBadge } from './_ui/bits';
 import styles from './review.module.css';
 
 /** `view` is the list filter in use; each row's link carries it so Previous / Next follow the same list. */
+/**
+ * The organisation link that stretches over the row. It preloads the application in full as soon
+ * as the reviewer shows intent (hover, keyboard focus or touch), so the click usually opens it
+ * instantly. Rows in the reviewer's own list ("Mine", about 20) preload as they come into view.
+ */
+function RowLink({ href, eager, children }: { href: string; eager: boolean; children: React.ReactNode }) {
+  const [intent, setIntent] = useState(false);
+  const warm = () => setIntent(true);
+  return (
+    <Link
+      href={href}
+      className={styles.rowLink}
+      prefetch={eager || intent ? true : false}
+      onMouseEnter={warm}
+      onFocus={warm}
+      onTouchStart={warm}
+    >
+      {children}
+    </Link>
+  );
+}
+
 export function ApplicationsTable({ items, view }: { items: ListItem[]; view: string }) {
   if (items.length === 0) {
     return (
@@ -34,9 +59,9 @@ export function ApplicationsTable({ items, view }: { items: ListItem[]; view: st
             <tr key={it.id} className={styles.clickRow}>
               <td>
                 {/* The link stretches over the whole row (CSS), so the row is clickable; it stays the one real link. */}
-                <Link href={applicationHref(it.id, view)} className={styles.rowLink}>
+                <RowLink href={applicationHref(it.id, view)} eager={view === 'mine'}>
                   {it.org}
-                </Link>
+                </RowLink>
               </td>
               <td className={styles.soft}>{it.sector || '—'}</td>
               <td className={it.reviewerName ? undefined : styles.soft}>{it.reviewerName ?? 'Unassigned'}</td>

@@ -90,19 +90,19 @@ export default async function ApplicationPage({
   return (
     <>
       <nav aria-label="Applications" className={`t-body-sm ${styles.nav}`}>
-        <Link href={listHref(nav.view)} className={styles.navBack}>
+        <Link prefetch href={listHref(nav.view)} className={styles.navBack}>
           ← All applications
         </Link>
         <span className={styles.navStep}>
           {nav.prev ? (
-            <Link href={applicationHref(nav.prev, nav.view)} className={styles.navBtn} rel="prev">
+            <Link prefetch href={applicationHref(nav.prev, nav.view)} className={styles.navBtn} rel="prev">
               ← Previous
             </Link>
           ) : (
             <span className={`${styles.navBtn} ${styles.navOff}`}>← Previous</span>
           )}
           {nav.next ? (
-            <Link href={applicationHref(nav.next, nav.view)} className={styles.navBtn} rel="next">
+            <Link prefetch href={applicationHref(nav.next, nav.view)} className={styles.navBtn} rel="next">
               Next →
             </Link>
           ) : (
