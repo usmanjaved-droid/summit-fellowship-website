@@ -3,7 +3,7 @@
 -- STAGING ONLY (summit-fellowship-staging). Real reviewer accounts are created by the admin page
 -- ("Add reviewer", Supabase Auth admin API), never with this script.
 --
--- Replace the three placeholders before running, and do not commit a real password:
+-- Replace the four placeholders before running, and do not commit a real password:
 --   :EMAIL     lower-case email, e.g. reviewer.a@example.test
 --   :PASSWORD  the sign-in password (keep it out of git)
 --   :NAME      display name, e.g. Test Reviewer A

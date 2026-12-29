@@ -2,7 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { createClient, isAuthSessionMissingError, type SupabaseClient } from '@supabase/supabase-js';
 
 /**
  * Supabase clients for the reviewers' portal (/review). Server only: the keys come from server
@@ -60,7 +60,11 @@ export type Reviewer = { id: string; name: string; isAdmin: boolean };
  */
 export const getReviewer = cache(async (): Promise<Reviewer | null> => {
   const supabase = await createReviewClient();
-  const { data: claims } = await supabase.auth.getClaims();
+  const { data: claims, error: claimsError } = await supabase.auth.getClaims();
+  // No session is the normal signed-out state; anything else (network, paused project) is logged.
+  if (claimsError && !isAuthSessionMissingError(claimsError)) {
+    console.error('[review] getReviewer: session check failed', claimsError.message);
+  }
   const userId = claims?.claims.sub;
   if (!userId) return null;
   const { data, error } = await supabase
@@ -68,6 +72,8 @@ export const getReviewer = cache(async (): Promise<Reviewer | null> => {
     .select('id, name, is_admin')
     .eq('user_id', userId)
     .maybeSingle();
+  // Fails closed (no access) on error, but leaves a trace in the server logs.
+  if (error) console.error('[review] getReviewer: reviewer lookup failed', error.code, error.message);
   if (error || !data) return null;
   return { id: data.id, name: data.name, isAdmin: data.is_admin };
 });

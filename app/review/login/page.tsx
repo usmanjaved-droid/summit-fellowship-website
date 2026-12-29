@@ -8,6 +8,7 @@ import styles from '../review.module.css';
 const ERRORS: Record<string, string> = {
   invalid: 'Email or password is incorrect.',
   'no-access': 'This account does not have access to the review. Please contact the Fellowship team.',
+  unavailable: "The review portal can't reach its database right now. Please try again in a few minutes.",
 };
 
 export default async function ReviewLoginPage({
