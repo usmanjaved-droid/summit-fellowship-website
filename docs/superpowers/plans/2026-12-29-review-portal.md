@@ -190,8 +190,9 @@
 ### Task 11: Production rollout (after owner go-ahead)
 
 - [ ] **Step 1:** Confirm production Supabase is `ACTIVE_HEALTHY` (owner restores it if paused).
-- [ ] **Step 2:** Apply both migrations to production. Insert the test application's id (`applicant_email = 'fellowship-test@example.com'`) into `review_excluded`. Run `review_portal_rls.sql` on production (it rolls back) → all passed.
-- [ ] **Step 3:** Owner creates a production secret key; add it to Vercel Production as `SUPABASE_SECRET_KEY`. Owner turns off "Allow new users to sign up" in Supabase → Authentication → Providers (both projects).
-- [ ] **Step 4:** Create the owner's admin account (`review_reviewers` row with `is_admin = true` plus auth user via `addReviewer`-equivalent script); give the owner the password.
-- [ ] **Step 5:** Merge `staging` → `master`; confirm the production build; `curl -sI https://fellowship.friendsofpakistan.org/review/login` → 200 with `x-robots-tag: noindex`; `/robots.txt` disallows `/review`; public pages unchanged.
-- [ ] **Step 6:** Owner signs in, checks the 122 applications are listed, then adds the six reviewers and runs Assign.
+- [ ] **Step 2:** Apply the four migrations to production **in file order** (`20261229000000`, `…000100`, `…000200`, `…000300`). They are not re-runnable (plain `create table`/`create trigger`): if one fails part-way, inspect and fix by hand before retrying. Record that production's migration-history versions will differ from the filenames (as on staging).
+- [ ] **Step 3:** Count the 2027 latest test rows (`applicant_email ilike '%example.%'`) and insert **every** such id into `review_excluded` before any Assign. Run `review_portal_rls.sql` on production **only as one call** (it seeds rows inside a transaction that rolls back; run piecemeal they would persist) → all passed; then confirm no `example.test` rows remain.
+- [ ] **Step 4:** Owner creates a production secret key; add it to Vercel Production as `SUPABASE_SECRET_KEY`. Owner turns off "Allow new users to sign up" in Supabase → Authentication (both projects). Check production Auth's password requirements accept the generated passwords (14 chars, upper, lower, digit).
+- [ ] **Step 5:** Owner's admin account: Supabase dashboard → Authentication → Add user (email + password, auto-confirm); then `insert into public.review_reviewers (user_id, name, email, is_admin) values ('<that user id>', '<name>', lower('<email>'), true);`. Do not use `supabase/tests/create_test_reviewer.sql` on production.
+- [ ] **Step 6:** Merge `staging` → `master`; confirm the production build; `curl -sI https://fellowship.friendsofpakistan.org/review/login` → 200 with `x-robots-tag: noindex`; `/robots.txt` disallows `/review`; public pages unchanged.
+- [ ] **Step 7:** Owner signs in, checks the 122 applications are listed, then adds the six reviewers and runs Assign.
