@@ -1,11 +1,10 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
-import Link from 'next/link';
 import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getReviewer } from '@/lib/review/supabase';
 import { REVIEW_LOGIN, REVIEW_PATH_HEADER } from '@/lib/review/paths';
-import { signOut } from './login/actions';
+import { AccountMenu } from './AccountMenu';
 import styles from './review.module.css';
 
 // Every request reads the reviewer's session; nothing here is ever cached or prerendered.
@@ -32,27 +31,7 @@ export default async function ReviewLayout({ children }: { children: ReactNode }
   return (
     <div className={`container ${styles.shell}`}>
       <div className={`t-body-sm ${styles.bar}`}>
-        <span>
-          Signed in as <strong>{reviewer.name}</strong>
-        </span>
-        <span aria-hidden="true">·</span>
-        {reviewer.isAdmin && (
-          <>
-            <Link href="/review" className={styles.barLink}>
-              Applications
-            </Link>
-            <span aria-hidden="true">·</span>
-            <Link href="/review/admin" className={styles.barLink}>
-              Admin
-            </Link>
-            <span aria-hidden="true">·</span>
-          </>
-        )}
-        <form action={signOut}>
-          <button type="submit" className={styles.signOut}>
-            Sign out
-          </button>
-        </form>
+        <AccountMenu name={reviewer.name} isAdmin={reviewer.isAdmin} />
       </div>
       {children}
     </div>
