@@ -28,7 +28,8 @@ export function buildResults({ apps, reviewers, assignments, reviews }: ResultIn
     const review = reviewByApp.get(app.id);
     const status: ReviewStatus = !review ? 'Not started' : review.status === 'submitted' ? 'Submitted' : 'Draft';
     const scores = review?.scores ?? {};
-    const total = totalScore(scores);
+    const anyScored = DIMENSIONS.some((d) => scores[d.key] != null);
+    const total = anyScored ? totalScore(scores) : null;
     // A suggestion from a partial total would understate the band, so it waits for all five scores.
     const allScored = DIMENSIONS.every((d) => scores[d.key] != null);
     const recommendation = review?.recommendation ?? null;
@@ -41,7 +42,7 @@ export function buildResults({ apps, reviewers, assignments, reviews }: ResultIn
       status,
       scores,
       total,
-      suggested: allScored ? suggestedRecommendation(total) : null,
+      suggested: allScored ? suggestedRecommendation(totalScore(scores)) : null,
       recommendation,
       // Only a submitted review puts an application in an outcome group.
       outcome: status === 'Submitted' && recommendation ? outcomeFor(recommendation) : null,
@@ -96,8 +97,8 @@ export function filterResults(rows: AdminResult[], f: ResultFilters): AdminResul
       (!status || r.status === status) &&
       (!f.reviewer || (f.reviewer === UNASSIGNED ? r.reviewerId === null : r.reviewerId === f.reviewer)),
   );
-  // Array.prototype.sort is stable, so equal totals keep the application order.
-  return f.sort === 'total' ? shown.sort((a, b) => b.total - a.total) : shown;
+  // Array.prototype.sort is stable, so equal totals keep the application order. No total sorts last.
+  return f.sort === 'total' ? shown.sort((a, b) => (b.total ?? -1) - (a.total ?? -1)) : shown;
 }
 
 export type Progress = { id: string; name: string; assigned: number; submitted: number };

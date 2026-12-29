@@ -6,7 +6,8 @@ export type ResultRow = {
   reviewer: string;
   status: 'Not started' | 'Draft' | 'Submitted';
   scores: Partial<Record<DimensionKey, number | null>>;
-  total: number;
+  /** Sum of the scores given; null when the review has no scores yet (an empty cell). */
+  total: number | null;
   suggested: Recommendation | null;
   recommendation: Recommendation | null;
   outcome: Outcome | null;

@@ -216,7 +216,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                         {r.scores[d.key] ?? '—'}
                       </td>
                     ))}
-                    <td className={styles.num}>{r.status === 'Not started' ? '—' : r.total}</td>
+                    <td className={styles.num}>{r.total ?? '—'}</td>
                     <td>{r.suggested ?? '—'}</td>
                     <td>{r.recommendation ?? '—'}</td>
                     <td>{r.outcome ?? '—'}</td>

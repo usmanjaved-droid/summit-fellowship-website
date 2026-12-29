@@ -101,3 +101,16 @@ export function parseDeadline(raw: unknown): { ok: true; value: string } | { ok:
   if (value.length > DEADLINE_MAX) return { ok: false, error: DEADLINE_TOO_LONG };
   return { ok: true, value };
 }
+
+/* ---------- Status changes ---------- */
+
+export const ALREADY_SUBMITTED = 'This review has already been submitted. Use Update submission to change it.';
+
+/**
+ * A submitted review stays submitted: it can be updated (submit again), never saved back to a draft.
+ * Returns the message to show when the save is refused, or null when it may go ahead. `existing` is
+ * the stored review's status, or null when there is no review yet.
+ */
+export function statusChangeError(existing: 'draft' | 'submitted' | null, submit: boolean): string | null {
+  return existing === 'submitted' && !submit ? ALREADY_SUBMITTED : null;
+}

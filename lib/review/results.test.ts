@@ -70,7 +70,7 @@ describe('buildResults', () => {
   });
 
   it('marks assigned-but-unstarted and unassigned applications', () => {
-    expect(byId('app3')).toMatchObject({ reviewer: 'Reviewer A', status: 'Not started', total: 0, outcome: null, comments: '' });
+    expect(byId('app3')).toMatchObject({ reviewer: 'Reviewer A', status: 'Not started', total: null, outcome: null, comments: '' });
     expect(byId('app4')).toMatchObject({ reviewerId: null, reviewer: '', status: 'Not started' });
   });
 });
@@ -106,6 +106,10 @@ describe('filterResults', () => {
     const swapped = [rows[2], rows[1], rows[0]];
     expect(ids(filterResults(swapped, { sort: 'total' }))).toEqual(['app1', 'app2', 'app3']);
     expect(ids(swapped)).toEqual(['app3', 'app2', 'app1']);
+  });
+  it('puts applications without a total after every scored one', () => {
+    const zero = { ...rows[1], id: 'zero', total: 0 };
+    expect(ids(filterResults([rows[3], zero, rows[2], rows[1]], { sort: 'total' }))).toEqual(['app2', 'zero', 'app4', 'app3']);
   });
 });
 

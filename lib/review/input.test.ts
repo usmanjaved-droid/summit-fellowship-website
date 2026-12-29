@@ -12,6 +12,8 @@ import {
   parseDeadline,
   parseNewReviewer,
   parseReviewInput,
+  statusChangeError,
+  ALREADY_SUBMITTED,
 } from './input';
 
 const ID = '3f1c2b4a-1d2e-4f5a-9b8c-7d6e5f4a3b2c';
@@ -97,5 +99,19 @@ describe('parseDeadline', () => {
   it('refuses non-strings and long text', () => {
     expect(parseDeadline(5)).toEqual({ ok: false, error: INVALID_INPUT });
     expect(parseDeadline('x'.repeat(DEADLINE_MAX + 1))).toEqual({ ok: false, error: DEADLINE_TOO_LONG });
+  });
+});
+
+describe('statusChangeError', () => {
+  it('allows draft saves and submits on a draft or a new review, and updates to a submitted one', () => {
+    expect(statusChangeError(null, false)).toBeNull();
+    expect(statusChangeError(null, true)).toBeNull();
+    expect(statusChangeError('draft', false)).toBeNull();
+    expect(statusChangeError('draft', true)).toBeNull();
+    expect(statusChangeError('submitted', true)).toBeNull();
+  });
+  it('refuses to take a submitted review back to draft', () => {
+    expect(statusChangeError('submitted', false)).toBe(ALREADY_SUBMITTED);
+    expect(ALREADY_SUBMITTED).toBe('This review has already been submitted. Use Update submission to change it.');
   });
 });

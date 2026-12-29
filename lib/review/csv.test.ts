@@ -116,6 +116,11 @@ describe('resultsToCsv', () => {
     expect(tab).toContain(",'\tcmd");
   });
 
+  it('renders a null total (no scores yet) as an empty cell', () => {
+    const csv = resultsToCsv([row({ status: 'Not started', scores: {}, total: null })]);
+    expect(csv.slice(BOM.length).split('\r\n')[1].split(',')[9]).toBe('');
+  });
+
   it('prefixes and quotes a formula that also contains commas and quotes', () => {
     const csv = resultsToCsv([row({ comments: '=HYPERLINK("http://evil","x")' })]);
     expect(csv).toContain(`,"'=HYPERLINK(""http://evil"",""x"")"`);

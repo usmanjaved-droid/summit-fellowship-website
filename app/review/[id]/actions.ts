@@ -1,7 +1,16 @@
 'use server';
 
 import { getReviewer, createReviewClient } from '@/lib/review/supabase';
-import { INCOMPLETE, LOCKED, NOT_ASSIGNED, SIGNED_OUT, UNAVAILABLE, parseReviewInput } from '@/lib/review/input';
+import {
+  ALREADY_SUBMITTED,
+  INCOMPLETE,
+  LOCKED,
+  NOT_ASSIGNED,
+  SIGNED_OUT,
+  UNAVAILABLE,
+  parseReviewInput,
+  statusChangeError,
+} from '@/lib/review/input';
 import { isSubmittable, type DimensionKey, type Recommendation } from '@/lib/review/scoring';
 
 export type SaveReviewInput = {
@@ -41,7 +50,7 @@ export async function saveReview(input: SaveReviewInput): Promise<SaveReviewResu
   const [assignment, settings, existing] = await Promise.all([
     supabase.from('review_assignments').select('reviewer_id').eq('application_id', applicationId).maybeSingle(),
     supabase.from('review_settings').select('locked').eq('id', 1).maybeSingle(),
-    supabase.from('review_scores').select('reviewer_id').eq('application_id', applicationId).maybeSingle(),
+    supabase.from('review_scores').select('reviewer_id, status').eq('application_id', applicationId).maybeSingle(),
   ]);
   if (assignment.error) return failed('assignment lookup', assignment.error);
   if (settings.error) return failed('settings lookup', settings.error);
@@ -50,6 +59,10 @@ export async function saveReview(input: SaveReviewInput): Promise<SaveReviewResu
   if (assignment.data?.reviewer_id !== reviewer.id) return { ok: false, error: NOT_ASSIGNED };
   // A missing settings row counts as locked, as in the database's write rule.
   if (settings.data?.locked !== false) return { ok: false, error: LOCKED };
+
+  // A submitted review stays submitted: a draft save (e.g. from a stale second tab) is refused.
+  const statusError = statusChangeError((existing.data?.status as 'draft' | 'submitted' | undefined) ?? null, submit);
+  if (statusError) return { ok: false, error: statusError };
 
   const fields = { ...scores, recommendation, comments, status: submit ? 'submitted' : 'draft' };
 
@@ -60,14 +73,20 @@ export async function saveReview(input: SaveReviewInput): Promise<SaveReviewResu
     if (error.code !== '23505') return refused('insert', error, supabase);
   }
 
-  const { data, error } = await supabase
-    .from('review_scores')
-    .update(fields)
-    .eq('application_id', applicationId)
-    .select('application_id');
+  let update = supabase.from('review_scores').update(fields).eq('application_id', applicationId);
+  // A draft save only ever updates a draft, so a submit that lands in between (another tab, or the
+  // insert race above) is never undone.
+  if (!submit) update = update.eq('status', 'draft');
+  const { data, error } = await update.select('application_id');
   if (error) return refused('update', error, supabase);
-  // Row-level security filters the update silently: no row back means the write was not allowed.
-  if (!data || data.length === 0) return refused('update', { code: 'no-rows', message: 'update matched no row' }, supabase);
+  if (!data || data.length === 0) {
+    if (!submit) {
+      const { data: now } = await supabase.from('review_scores').select('status').eq('application_id', applicationId).maybeSingle();
+      if (now?.status === 'submitted') return { ok: false, error: ALREADY_SUBMITTED };
+    }
+    // Row-level security filters the update silently: no row back means the write was not allowed.
+    return refused('update', { code: 'no-rows', message: 'update matched no row' }, supabase);
+  }
   return { ok: true };
 }
 
