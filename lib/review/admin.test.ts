@@ -24,9 +24,9 @@ const state = vi.hoisted(() => ({
 function chain(table: string) {
   let op = 'select';
   const q: Record<string, unknown> = {};
-  for (const m of ['select', 'eq', 'insert', 'update', 'maybeSingle', 'order']) {
+  for (const m of ['select', 'eq', 'insert', 'update', 'delete', 'maybeSingle', 'order', 'limit']) {
     q[m] = (...args: unknown[]) => {
-      if (m === 'insert' || m === 'update') op = m;
+      if (m === 'insert' || m === 'update' || m === 'delete') op = m;
       state.calls.push({ table, op: m, args });
       return q;
     };
@@ -54,7 +54,10 @@ import {
   ACCOUNT_EXISTS,
   ADMINS_ONLY,
   ADMIN_UNAVAILABLE,
+  CANNOT_REMOVE_ADMIN,
+  CANNOT_REMOVE_SELF,
   DUPLICATE_EMAIL,
+  HAS_APPLICATIONS,
   NOTHING_TO_ASSIGN,
   NO_REVIEWERS,
   SAME_REVIEWER,
@@ -63,6 +66,7 @@ import {
   UNKNOWN_TARGET,
   addReviewer,
   moveApplication,
+  removeReviewer,
   resetPassword,
   runAssignment,
   setDeadline,
@@ -96,6 +100,7 @@ describe('every admin action', () => {
   const actions: [string, () => Promise<unknown>][] = [
     ['addReviewer', () => addReviewer({ name: 'Sara', email: 'sara@example.org' })],
     ['resetPassword', () => resetPassword(UUID_A)],
+    ['removeReviewer', () => removeReviewer(UUID_A)],
     ['runAssignment', () => runAssignment()],
     ['moveApplication', () => moveApplication(UUID_A, UUID_B)],
     ['setLocked', () => setLocked(true)],
@@ -110,6 +115,7 @@ describe('every admin action', () => {
       expect(state.calls).toEqual([]);
       expect(state.auth.createUser).not.toHaveBeenCalled();
       expect(state.auth.updateUserById).not.toHaveBeenCalled();
+      expect(state.auth.deleteUser).not.toHaveBeenCalled();
     });
   }
 });
@@ -188,6 +194,82 @@ describe('resetPassword', () => {
     vi.stubEnv('SUPABASE_SECRET_KEY', '');
     expect(await resetPassword(UUID_A)).toEqual({ ok: false, error: SECRET_MISSING });
     expect(state.auth.updateUserById).not.toHaveBeenCalled();
+  });
+});
+
+describe('removeReviewer', () => {
+  const deletes = (table: string) => state.calls.filter((c) => c.table === table && c.op === 'delete');
+  const nothingDeleted = () => {
+    expect(deletes('review_reviewers')).toEqual([]);
+    expect(state.auth.deleteUser).not.toHaveBeenCalled();
+  };
+  beforeEach(() => {
+    state.responses['review_reviewers.select'] = { data: { id: UUID_A, user_id: 'user-a', is_admin: false } };
+    state.responses['review_reviewers.delete'] = { data: [{ id: UUID_A }] };
+  });
+
+  it('deletes the reviewer row with the admin session, then their login', async () => {
+    expect(await removeReviewer(UUID_A)).toEqual({ ok: true });
+    expect(deletes('review_reviewers')).toHaveLength(1);
+    expect(state.calls).toContainEqual({ table: 'review_reviewers', op: 'eq', args: ['id', UUID_A] });
+    expect(state.auth.deleteUser).toHaveBeenCalledWith('user-a');
+  });
+
+  it('refuses a reviewer who has assignments, or score rows, and deletes nothing', async () => {
+    state.responses['review_assignments.select'] = { data: [{ application_id: 'a1' }] };
+    expect(await removeReviewer(UUID_A)).toEqual({ ok: false, error: HAS_APPLICATIONS });
+    nothingDeleted();
+    state.responses['review_assignments.select'] = { data: [] };
+    state.responses['review_scores.select'] = { data: [{ application_id: 'a1' }] };
+    expect(await removeReviewer(UUID_A)).toEqual({ ok: false, error: HAS_APPLICATIONS });
+    nothingDeleted();
+  });
+
+  it('refuses when an assignment lands between the check and the delete (foreign key)', async () => {
+    state.responses['review_reviewers.delete'] = { error: { code: '23503', message: 'still referenced' } };
+    expect(await removeReviewer(UUID_A)).toEqual({ ok: false, error: HAS_APPLICATIONS });
+    expect(state.auth.deleteUser).not.toHaveBeenCalled();
+  });
+
+  it('refuses an admin row and the caller themself', async () => {
+    state.responses['review_reviewers.select'] = { data: { id: UUID_A, user_id: 'owner', is_admin: true } };
+    expect(await removeReviewer(UUID_A)).toEqual({ ok: false, error: CANNOT_REMOVE_ADMIN });
+    nothingDeleted();
+    state.reviewer = { ...ADMIN, id: UUID_A };
+    state.responses['review_reviewers.select'] = { data: { id: UUID_A, user_id: 'me', is_admin: false } };
+    expect(await removeReviewer(UUID_A)).toEqual({ ok: false, error: CANNOT_REMOVE_SELF });
+    nothingDeleted();
+  });
+
+  it('refuses before deleting anything when the secret key is missing', async () => {
+    vi.stubEnv('SUPABASE_SECRET_KEY', '');
+    expect(await removeReviewer(UUID_A)).toEqual({ ok: false, error: SECRET_MISSING });
+    nothingDeleted();
+  });
+
+  it('refuses an id that is not a uuid, and a reviewer that no longer exists', async () => {
+    expect(await removeReviewer('nope')).toMatchObject({ ok: false });
+    state.responses['review_reviewers.select'] = { data: null };
+    expect(await removeReviewer(UUID_A)).toEqual({ ok: false, error: UNKNOWN_TARGET });
+    nothingDeleted();
+  });
+
+  it('reports a delete that row-level security filtered out, and keeps the login', async () => {
+    state.responses['review_reviewers.delete'] = { data: [] };
+    expect(await removeReviewer(UUID_A)).toEqual({ ok: false, error: ADMIN_UNAVAILABLE });
+    expect(state.auth.deleteUser).not.toHaveBeenCalled();
+  });
+
+  it('removes a reviewer without a login without calling Auth', async () => {
+    state.responses['review_reviewers.select'] = { data: { id: UUID_A, user_id: null, is_admin: false } };
+    expect(await removeReviewer(UUID_A)).toEqual({ ok: true });
+    expect(deletes('review_reviewers')).toHaveLength(1);
+    expect(state.auth.deleteUser).not.toHaveBeenCalled();
+  });
+
+  it('reports a login that could not be deleted after the row was removed', async () => {
+    state.auth.deleteUser.mockResolvedValue({ data: null, error: { code: 'unexpected_failure', message: 'boom' } });
+    expect(await removeReviewer(UUID_A)).toEqual({ ok: false, error: ADMIN_UNAVAILABLE });
   });
 });
 

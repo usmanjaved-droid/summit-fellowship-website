@@ -24,6 +24,10 @@ export async function resetPassword(reviewerId: string) {
   return admin.resetPassword(reviewerId);
 }
 
+export async function removeReviewer(reviewerId: string) {
+  return thenRefresh(admin.removeReviewer(reviewerId));
+}
+
 export async function runAssignment() {
   return thenRefresh(admin.runAssignment());
 }

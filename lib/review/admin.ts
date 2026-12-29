@@ -9,7 +9,7 @@ import { isUuid, parseDeadline, parseNewReviewer, INVALID_INPUT } from './input'
  * The admin's actions in the reviewers' portal. app/review/admin/actions.ts wraps each one as a
  * server action. Every function checks first that the caller is signed in as the admin, and works
  * with the admin's own session, so the database's row-level security applies as well. The secret
- * key (createAdminClient) is used only to create a login account or set its password.
+ * key (createAdminClient) is used only to create, delete or set the password of a login account.
  * Passwords are returned once for the admin to pass on; they are never logged or stored here.
  */
 
@@ -25,6 +25,9 @@ export const ASSIGNED_MEANWHILE = 'Some applications were assigned in the meanti
 export const SAME_REVIEWER = 'This application is already with that reviewer.';
 export const UNKNOWN_TARGET = 'That reviewer or application no longer exists. Reload the page.';
 export const ADMIN_UNAVAILABLE = 'Could not save just now. Please try again in a moment.';
+export const HAS_APPLICATIONS = 'This reviewer already has applications. Move them to someone else first.';
+export const CANNOT_REMOVE_ADMIN = 'An admin cannot be removed here.';
+export const CANNOT_REMOVE_SELF = 'You cannot remove yourself.';
 
 export const MAX_REVIEWERS = 6;
 
@@ -105,6 +108,55 @@ export async function resetPassword(reviewerId: unknown): Promise<ActionResult<{
   const updated = await admin.auth.admin.updateUserById(data.user_id, { password });
   if (updated.error) return failed('reset password', { code: updated.error.code, message: updated.error.message });
   return { ok: true, password };
+}
+
+/**
+ * Removes a reviewer (not an admin, not the caller) and their login, to correct a mistyped entry
+ * before they have any work. Refused while they have an assignment or a review: those must be moved
+ * to someone else first. The reviewer row goes first, with the admin's session: the foreign keys
+ * from review_assignments and review_scores refuse the delete if work arrived after the check, so
+ * nothing is lost. Then the login is deleted with the secret key.
+ */
+export async function removeReviewer(reviewerId: unknown): Promise<ActionResult> {
+  const me = await getReviewer();
+  if (me?.isAdmin !== true) return { ok: false, error: ADMINS_ONLY };
+  if (!isUuid(reviewerId)) return { ok: false, error: INVALID_INPUT };
+
+  const supabase = await createReviewClient();
+  const { data, error } = await supabase.from('review_reviewers').select('id, user_id, is_admin').eq('id', reviewerId).maybeSingle();
+  if (error) return failed('reviewer lookup', error);
+  if (!data) return { ok: false, error: UNKNOWN_TARGET };
+  if (data.is_admin) return { ok: false, error: CANNOT_REMOVE_ADMIN };
+  if (data.id === me.id) return { ok: false, error: CANNOT_REMOVE_SELF };
+
+  const [assigned, scored] = await Promise.all([
+    supabase.from('review_assignments').select('application_id').eq('reviewer_id', reviewerId).limit(1),
+    supabase.from('review_scores').select('application_id').eq('reviewer_id', reviewerId).limit(1),
+  ]);
+  if (assigned.error) return failed('reviewer assignments', assigned.error);
+  if (scored.error) return failed('reviewer reviews', scored.error);
+  if ((assigned.data ?? []).length > 0 || (scored.data ?? []).length > 0) return { ok: false, error: HAS_APPLICATIONS };
+
+  const userId = data.user_id as string | null;
+  // Check the key before deleting anything, so a missing key never leaves a login without its row.
+  const admin = userId ? adminClient() : null;
+  if (userId && !admin) return { ok: false, error: SECRET_MISSING };
+
+  const removed = await supabase.from('review_reviewers').delete().eq('id', reviewerId).select('id');
+  if (removed.error) {
+    if (removed.error.code === '23503') return { ok: false, error: HAS_APPLICATIONS };
+    return failed('remove reviewer', removed.error);
+  }
+  // Row-level security filters a refused delete silently: no row back means nothing was removed.
+  if (!removed.data || removed.data.length === 0) return failed('remove reviewer', { code: 'no-rows', message: 'delete matched no row' });
+
+  if (userId && admin) {
+    const gone = await admin.auth.admin.deleteUser(userId);
+    // The row is already gone, so this login can see nothing; the email cannot be re-added until the
+    // developer deletes it in the Supabase dashboard (Authentication > Users).
+    if (gone.error) return failed('delete login', { code: gone.error.code, message: gone.error.message });
+  }
+  return { ok: true };
 }
 
 /** Uniform random number in [0, 1) from the secure random source, for a fair draw. */

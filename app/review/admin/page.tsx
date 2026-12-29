@@ -8,7 +8,15 @@ import { MAX_REVIEWERS } from '@/lib/review/admin';
 import { DIMENSIONS } from '@/lib/review/scoring';
 import { OUTCOME_VIEWS } from '@/lib/review/views';
 import { STATUS_FILTERS, UNASSIGNED, filterResults, parseResultFilters, reviewerProgress } from '@/lib/review/results';
-import { AddReviewerForm, AssignButton, DeadlineForm, LockToggle, MoveSelect, ResetPasswordButton } from './AdminPanels';
+import {
+  AddReviewerForm,
+  AssignButton,
+  DeadlineForm,
+  LockToggle,
+  MoveSelect,
+  RemoveReviewerButton,
+  ResetPasswordButton,
+} from './AdminPanels';
 import shared from '../review.module.css';
 import styles from './admin.module.css';
 
@@ -62,6 +70,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                   <th scope="col">Email</th>
                   <th scope="col">Submitted / assigned</th>
                   <th scope="col">Login</th>
+                  <th scope="col">Remove</th>
                 </tr>
               </thead>
               <tbody>
@@ -75,6 +84,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
                         {p.submitted} / {p.assigned}
                       </td>
                       <td>{r.hasLogin ? <ResetPasswordButton reviewerId={r.id} name={r.name} /> : 'No login'}</td>
+                      <td>
+                        <RemoveReviewerButton reviewerId={r.id} name={r.name} />
+                      </td>
                     </tr>
                   );
                 })}
@@ -158,7 +170,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             <label htmlFor="f-sort">Order</label>
             <select id="f-sort" name="sort" defaultValue={filters.sort ?? ''}>
               <option value="">As received</option>
-              <option value="total">Total, highest first</option>
+              <option value="total">Total, highest first (submitted, then drafts)</option>
             </select>
           </div>
           <div className={styles.filterActions}>

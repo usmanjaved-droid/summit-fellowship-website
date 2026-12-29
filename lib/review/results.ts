@@ -66,7 +66,10 @@ export type ResultFilters = {
   reviewer?: string;
   /** A key of STATUS_FILTERS. */
   status?: string;
-  /** "total": highest total first. Otherwise the order applications came in. */
+  /**
+   * "total": submitted reviews first, highest total first; then drafts, highest total first; then
+   * applications not started. Otherwise the order applications came in.
+   */
   sort?: 'total';
 };
 
@@ -97,8 +100,17 @@ export function filterResults(rows: AdminResult[], f: ResultFilters): AdminResul
       (!status || r.status === status) &&
       (!f.reviewer || (f.reviewer === UNASSIGNED ? r.reviewerId === null : r.reviewerId === f.reviewer)),
   );
-  // Array.prototype.sort is stable, so equal totals keep the application order. No total sorts last.
-  return f.sort === 'total' ? shown.sort((a, b) => (b.total ?? -1) - (a.total ?? -1)) : shown;
+  return f.sort === 'total' ? shown.sort(byTotal) : shown;
+}
+
+const STATUS_RANK: Record<ReviewStatus, number> = { Submitted: 0, Draft: 1, 'Not started': 2 };
+
+/**
+ * Submitted reviews, then drafts, then not started; within each, highest total first (no total
+ * last). Array.prototype.sort is stable, so ties keep the application order.
+ */
+function byTotal(a: AdminResult, b: AdminResult): number {
+  return STATUS_RANK[a.status] - STATUS_RANK[b.status] || (b.total ?? -1) - (a.total ?? -1);
 }
 
 export type Progress = { id: string; name: string; assigned: number; submitted: number };

@@ -7,8 +7,8 @@
 -- Run on staging; on production only with the owner's go-ahead (it rolls back, but seeds rows inside
 -- the transaction). Everything runs inside one transaction that ends in ROLLBACK, so nothing is kept.
 -- The ids below are fixed fake UUIDs that never exist outright.
--- Covers the migrations 20261229000000_review_portal.sql, 20261229000100_review_hardening.sql and
--- 20261229000200_review_admin.sql.
+-- Covers the migrations 20261229000000_review_portal.sql, 20261229000100_review_hardening.sql,
+-- 20261229000200_review_admin.sql and 20261229000300_review_tuning.sql.
 --
 -- How to run: paste the whole file into the Supabase SQL editor, or send it as ONE call to the
 -- Supabase MCP `execute_sql`. Verified empirically (2026-12-29): with `begin; ...; select ...;
@@ -22,6 +22,7 @@
 --   user B  (reviewer, not admin)  user ...0b  reviewer ...1b  assigned app2
 --   user AD (reviewer + admin)     user ...0d  reviewer ...1d  nothing assigned
 --   user C  (signed in, NOT listed as a reviewer)  user ...0c
+--   reviewer E (no login, no work)                  reviewer ...1e  (removed by the admin)
 --   app1, app2: 2027 latest rows; app3: 2027 latest but in review_excluded;
 --   app4: 2027 but not latest; app5: 2026 latest.
 
@@ -41,7 +42,8 @@ insert into auth.users (id, email, aud, role) values
 insert into public.review_reviewers (id, user_id, name, email, is_admin) values
   ('00000000-0000-4000-8000-00000000001a', '00000000-0000-4000-8000-00000000000a', 'Test A', 'rls-test-a@example.com', false),
   ('00000000-0000-4000-8000-00000000001b', '00000000-0000-4000-8000-00000000000b', 'Test B', 'rls-test-b@example.com', false),
-  ('00000000-0000-4000-8000-00000000001d', '00000000-0000-4000-8000-00000000000d', 'Test Admin', 'rls-test-admin@example.com', true);
+  ('00000000-0000-4000-8000-00000000001d', '00000000-0000-4000-8000-00000000000d', 'Test Admin', 'rls-test-admin@example.com', true),
+  ('00000000-0000-4000-8000-00000000001e', null, 'Test E', 'rls-test-e@example.com', false);
 
 insert into public.applications
   (id, cohort_year, applicant_name, applicant_email, org_name, screener, answers, schema_version, is_latest)
@@ -102,7 +104,7 @@ select 'view strips answers B3 and B4, keeps the rest',
 
 insert into checks (check_name, passed)
 select 'reviewer sees all reviewers and assignments, and the settings row',
-  (select count(*) from public.review_reviewers where email like 'rls-test-%') = 3
+  (select count(*) from public.review_reviewers where email like 'rls-test-%') = 4
   and (select count(*) from public.review_assignments
         where application_id in ('00000000-0000-4000-8000-0000000000a1', '00000000-0000-4000-8000-0000000000a2')) = 2
   and (select count(*) from public.review_settings) = 1;
@@ -181,6 +183,14 @@ begin
   update public.review_reviewers set is_admin = true where id = '00000000-0000-4000-8000-00000000001a';
   get diagnostics n = row_count;
   insert into checks (check_name, passed) values ('non-admin cannot update review_reviewers (make self admin)', n = 0);
+end $$;
+
+do $$
+declare n int;
+begin
+  delete from public.review_reviewers where id = '00000000-0000-4000-8000-00000000001e';
+  get diagnostics n = row_count;
+  insert into checks (check_name, passed) values ('non-admin cannot remove reviewers', n = 0);
 end $$;
 
 do $$
@@ -297,6 +307,23 @@ select 'admin sees A''s draft',
   public.review_is_admin()
   and exists (select 1 from public.review_scores where application_id = '00000000-0000-4000-8000-0000000000a1');
 
+-- Remove reviewer (lib/review/admin.ts removeReviewer deletes the row with the admin session).
+do $$
+begin
+  delete from public.review_reviewers where id = '00000000-0000-4000-8000-00000000001b';
+  insert into checks (check_name, passed) values ('admin cannot remove a reviewer who has an assignment (foreign key)', false);
+exception when foreign_key_violation then
+  insert into checks (check_name, passed) values ('admin cannot remove a reviewer who has an assignment (foreign key)', true);
+end $$;
+
+do $$
+declare n int;
+begin
+  delete from public.review_reviewers where id = '00000000-0000-4000-8000-00000000001e';
+  get diagnostics n = row_count;
+  insert into checks (check_name, passed) values ('admin can remove a reviewer with no work', n = 1);
+end $$;
+
 reset role;
 
 -- ---------- A submits ----------
@@ -313,6 +340,26 @@ select 'submitting stamps submitted_at',
   exists (select 1 from public.review_scores
            where application_id = '00000000-0000-4000-8000-0000000000a1'
              and status = 'submitted' and submitted_at = now());
+
+do $$
+begin
+  update public.review_scores set status = 'draft'
+   where application_id = '00000000-0000-4000-8000-0000000000a1';
+  insert into checks (check_name, passed) values ('a reviewer cannot turn a submitted review back into a draft', false);
+exception when insufficient_privilege then
+  insert into checks (check_name, passed) values ('a reviewer cannot turn a submitted review back into a draft', true);
+end $$;
+
+do $$
+declare n int;
+begin
+  update public.review_scores set comments = 'edited after submitting'
+   where application_id = '00000000-0000-4000-8000-0000000000a1';
+  get diagnostics n = row_count;
+  insert into checks (check_name, passed) values ('a reviewer can still edit a submitted review (it stays submitted)',
+    n = 1 and exists (select 1 from public.review_scores
+                       where application_id = '00000000-0000-4000-8000-0000000000a1' and status = 'submitted'));
+end $$;
 
 reset role;
 
@@ -489,6 +536,37 @@ select 'admin move reassigns and clears the old review',
              and reviewer_id = '00000000-0000-4000-8000-00000000001a')
   and not exists (select 1 from public.review_scores where application_id = '00000000-0000-4000-8000-0000000000a2');
 
+-- Move/save race (20261229000300_review_tuning.sql). The concurrency itself needs two sessions; these
+-- check the pieces: the move locks the assignment row, and a new review must match the current
+-- assignment even for writers that bypass row-level security.
+insert into checks (check_name, passed)
+select 'review_move_application locks the assignment row (for update)',
+  (select p.prosrc from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'review_move_application') ilike '%for update%';
+
+do $$
+begin
+  insert into public.review_scores (application_id, reviewer_id, problem)
+  values ('00000000-0000-4000-8000-0000000000a2', '00000000-0000-4000-8000-00000000001b', 3);
+  insert into checks (check_name, passed) values ('the old reviewer cannot start a review after a move (trigger, even as owner)', false);
+exception when insufficient_privilege then
+  insert into checks (check_name, passed) values ('the old reviewer cannot start a review after a move (trigger, even as owner)', true);
+end $$;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000000b","role":"authenticated"}', true);
+
+do $$
+begin
+  insert into public.review_scores (application_id, reviewer_id, problem)
+  values ('00000000-0000-4000-8000-0000000000a2', '00000000-0000-4000-8000-00000000001b', 3);
+  insert into checks (check_name, passed) values ('B cannot save on an application moved away from them', false);
+exception when insufficient_privilege then
+  insert into checks (check_name, passed) values ('B cannot save on an application moved away from them', true);
+end $$;
+
+reset role;
+
 set local role anon;
 select set_config('request.jwt.claims', '{"role":"anon"}', true);
 
@@ -562,9 +640,11 @@ select 'back to draft clears submitted_at',
            where application_id = '00000000-0000-4000-8000-0000000000a1'
              and status = 'draft' and submitted_at is null);
 
+-- (Owner-level writes like the one above are not API callers, so 'stays submitted' does not apply.)
+
 insert into public.review_scores (application_id, reviewer_id, status, problem, solution, evidence,
                                   scalability, scalestrategy, recommendation, submitted_at)
-values ('00000000-0000-4000-8000-0000000000a2', '00000000-0000-4000-8000-00000000001b', 'submitted',
+values ('00000000-0000-4000-8000-0000000000a2', '00000000-0000-4000-8000-00000000001a', 'submitted',
         3, 3, 3, 3, 3, 'Maybe', '2000-01-01');
 
 insert into checks (check_name, passed)

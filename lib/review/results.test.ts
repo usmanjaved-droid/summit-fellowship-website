@@ -113,6 +113,18 @@ describe('filterResults', () => {
   });
 });
 
+describe('filterResults sort by total (submitted, then drafts, then not started)', () => {
+  const ids = (rs: AdminResult[]) => rs.map((r) => r.id);
+  it('puts every submitted review first, even when a draft has a higher total', () => {
+    const lowSubmitted = { ...rows[0], id: 'low-sub', total: 9 };
+    const highDraft = { ...rows[1], id: 'high-draft', total: 24 };
+    const midDraft = { ...rows[1], id: 'mid-draft', total: 12 };
+    const highSubmitted = { ...rows[0], id: 'high-sub', total: 23 };
+    const input = [rows[3], highDraft, lowSubmitted, rows[2], midDraft, highSubmitted];
+    expect(ids(filterResults(input, { sort: 'total' }))).toEqual(['high-sub', 'low-sub', 'high-draft', 'mid-draft', 'app4', 'app3']);
+  });
+});
+
 describe('reviewerProgress', () => {
   it('counts submitted of assigned per reviewer', () => {
     expect(reviewerProgress(rows, reviewers)).toEqual([

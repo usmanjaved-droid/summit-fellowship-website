@@ -2,7 +2,7 @@
 
 import { useId, useState, useTransition } from 'react';
 import { Button } from '@/app/components/fop';
-import { addReviewer, moveApplication, resetPassword, runAssignment, setDeadline, setLocked } from './actions';
+import { addReviewer, moveApplication, removeReviewer, resetPassword, runAssignment, setDeadline, setLocked } from './actions';
 import styles from './admin.module.css';
 
 /**
@@ -126,6 +126,29 @@ export function ResetPasswordButton({ reviewerId, name }: { reviewerId: string; 
       </button>
       <Message error={error} />
       {password && <PasswordNote who={name} password={password} />}
+    </div>
+  );
+}
+
+export const REMOVE_CONFIRM = 'Remove this reviewer and their login?';
+
+export function RemoveReviewerButton({ reviewerId, name }: { reviewerId: string; name: string }) {
+  const { pending, error, run } = useAction();
+  return (
+    <div className={styles.reset}>
+      <button
+        type="button"
+        className={styles.linkButton}
+        disabled={pending}
+        aria-label={`Remove ${name}`}
+        onClick={() => {
+          if (!window.confirm(REMOVE_CONFIRM)) return;
+          run(() => removeReviewer(reviewerId));
+        }}
+      >
+        {pending ? 'Removing…' : 'Remove'}
+      </button>
+      <Message error={error} />
     </div>
   );
 }

@@ -89,6 +89,20 @@ function orgOf(answers: Answers, orgName: string): string {
 }
 
 /**
+ * Columns for the application lists: only the two answers they show (A2 trading name, A8 sector),
+ * read as JSON paths so the full answers never leave the database for a list.
+ */
+const LIST_COLUMNS = 'id, org_name, submitted_at, a2:answers->A2, a8:answers->A8';
+
+type ListRow = { id: string; org_name: string; a2: unknown; a8: unknown };
+
+/** The org and sector of a list row, with the same rules as for the full answers. */
+function listOrgSector(row: ListRow): { org: string; sector: string } {
+  const answers = { A2: row.a2, A8: row.a8 } as Answers;
+  return { org: orgOf(answers, row.org_name), sector: sectorOf(answers) };
+}
+
+/**
  * Reviewers to offer as filter chips: only people who have at least one application assigned (so an
  * admin with no assignments gets no chip, but an admin who also reviews does). Derived from the list
  * already loaded, so no extra query.
@@ -102,7 +116,7 @@ export function assignedReviewers(items: ListItem[]): ReviewerSummary[] {
 export async function listApplications(): Promise<ListItem[]> {
   const supabase = await createReviewClient();
   const [apps, reviewers, assignments, scores] = await Promise.all([
-    supabase.from('review_applications').select('id, org_name, submitted_at, answers').order('submitted_at', { ascending: true }),
+    supabase.from('review_applications').select(LIST_COLUMNS).order('submitted_at', { ascending: true }),
     supabase.from('review_reviewers').select('id, name'),
     supabase.from('review_assignments').select('application_id, reviewer_id'),
     supabase.from('review_scores').select('*'),
@@ -116,8 +130,8 @@ export async function listApplications(): Promise<ListItem[]> {
   const reviewerByApp = new Map((assignments.data ?? []).map((a) => [a.application_id as string, a.reviewer_id as string]));
   const reviewByApp = new Map((scores.data ?? []).map((s) => [s.application_id as string, toReviewRow(s as ScoreRecord)]));
 
-  return (apps.data ?? []).map((row) => {
-    const answers = (row.answers ?? {}) as Answers;
+  return ((apps.data ?? []) as ListRow[]).map((row) => {
+    const { org, sector } = listOrgSector(row);
     const reviewerId = reviewerByApp.get(row.id) ?? null;
     // Row-level security hides other reviewers' drafts, so another reviewer's draft-in-progress
     // has no score row here and reads "Not started". Only submitted reviews (and your own drafts,
@@ -127,8 +141,8 @@ export async function listApplications(): Promise<ListItem[]> {
     const submitted = review?.status === 'submitted' ? review : null;
     return {
       id: row.id,
-      org: orgOf(answers, row.org_name),
-      sector: sectorOf(answers),
+      org,
+      sector,
       reviewerId,
       reviewerName: reviewerId ? (nameById.get(reviewerId) ?? null) : null,
       status,
@@ -193,7 +207,7 @@ export type AdminReviewer = { id: string; name: string; email: string; isAdmin: 
 export async function loadAdminData(): Promise<{ reviewers: AdminReviewer[]; results: AdminResult[] }> {
   const supabase = await createReviewClient();
   const [apps, reviewers, assignments, scores] = await Promise.all([
-    supabase.from('review_applications').select('id, org_name, submitted_at, answers').order('submitted_at', { ascending: true }),
+    supabase.from('review_applications').select(LIST_COLUMNS).order('submitted_at', { ascending: true }),
     supabase.from('review_reviewers').select('id, name, email, is_admin, user_id').order('created_at', { ascending: true }),
     supabase.from('review_assignments').select('application_id, reviewer_id'),
     supabase.from('review_scores').select('*'),
@@ -211,10 +225,7 @@ export async function loadAdminData(): Promise<{ reviewers: AdminReviewer[]; res
     hasLogin: r.user_id !== null,
   }));
   const results = buildResults({
-    apps: (apps.data ?? []).map((row) => {
-      const answers = (row.answers ?? {}) as Answers;
-      return { id: row.id, org: orgOf(answers, row.org_name), sector: sectorOf(answers) };
-    }),
+    apps: ((apps.data ?? []) as ListRow[]).map((row) => ({ id: row.id, ...listOrgSector(row) })),
     reviewers: people,
     assignments: (assignments.data ?? []).map((a) => ({ applicationId: a.application_id, reviewerId: a.reviewer_id })),
     reviews: (scores.data ?? []).map((r) => toReviewRow(r as ScoreRecord)),
