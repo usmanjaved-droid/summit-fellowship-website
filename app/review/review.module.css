@@ -1,0 +1,147 @@
+/* Reviewers' portal (/review): plain, functional screens on the Friends of Pakistan tokens. */
+
+.shell {
+  padding-block: var(--space-10) var(--space-16);
+}
+
+/* "Signed in as <name> · Sign out" strip above every portal page. */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  margin-bottom: var(--space-8);
+  border-bottom: var(--border-1) solid var(--line-strong);
+  color: var(--ink-soft);
+}
+
+.bar strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.bar form {
+  display: inline;
+}
+
+.signOut {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.barLink {
+  color: var(--link);
+  font-weight: 600;
+}
+
+.barLink:focus-visible,
+.signOut:focus-visible {
+  outline: var(--border-2) solid var(--focus);
+  outline-offset: 2px;
+}
+
+.login {
+  max-width: 480px;
+}
+
+.login h1 {
+  margin-bottom: var(--space-3);
+}
+
+.intro {
+  margin-bottom: var(--space-8);
+  color: var(--ink-soft);
+}
+
+.error {
+  margin-bottom: var(--space-6);
+  padding: var(--space-3) var(--space-4);
+  border-left: var(--border-4) solid var(--danger-600);
+  background: var(--white);
+  color: var(--danger-600);
+}
+
+/* Applications list */
+.progress {
+  margin-bottom: var(--space-2);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block: var(--space-6);
+}
+
+.chip {
+  padding: var(--space-2) var(--space-4);
+  border: var(--border-1) solid var(--field-border);
+  background: var(--white);
+  color: var(--ink);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.chip:hover {
+  background: var(--off-white);
+}
+
+.chip[aria-current='true'] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--black);
+  font-weight: 600;
+}
+
+.chip:focus-visible {
+  outline: var(--border-2) solid var(--focus);
+  outline-offset: 2px;
+}
+
+.tableWrap {
+  overflow-x: auto;
+  background: var(--white);
+  border: var(--border-1) solid var(--line-strong);
+}
+
+.table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  font-size: 1rem;
+}
+
+.table th,
+.table td {
+  padding: var(--space-3) var(--space-4);
+  text-align: left;
+  border-bottom: var(--border-1) solid var(--line-strong);
+  vertical-align: top;
+}
+
+.table th {
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.rowLink {
+  color: var(--link);
+  font-weight: 600;
+}
+
+.empty {
+  color: var(--ink-soft);
+}
+
+.tableWrap:focus-visible {
+  outline: var(--border-2) solid var(--focus);
+  outline-offset: 2px;
+}

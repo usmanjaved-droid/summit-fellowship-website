@@ -19,8 +19,10 @@ describe('siteUrl', () => {
 });
 
 describe('buildRobots', () => {
-  it('allows crawling in production', () => {
-    expect(buildRobots({ VERCEL_ENV: 'production' })).toEqual({ rules: { userAgent: '*', allow: '/' } });
+  it('allows crawling in production, except the review portal', () => {
+    expect(buildRobots({ VERCEL_ENV: 'production' })).toEqual({
+      rules: { userAgent: '*', allow: '/', disallow: '/review' },
+    });
   });
   it('disallows everything elsewhere', () => {
     expect(buildRobots({ VERCEL_ENV: 'preview' })).toEqual({ rules: { userAgent: '*', disallow: '/' } });

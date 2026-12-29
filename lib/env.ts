@@ -17,8 +17,9 @@ export function siteUrl(env: Env = process.env): string {
   return 'http://localhost:3000';
 }
 
+/** Production is crawlable except the reviewers' portal; every other deployment is hidden entirely. */
 export function buildRobots(env: Env = process.env): MetadataRoute.Robots {
   return isProductionDeploy(env)
-    ? { rules: { userAgent: '*', allow: '/' } }
+    ? { rules: { userAgent: '*', allow: '/', disallow: '/review' } }
     : { rules: { userAgent: '*', disallow: '/' } };
 }
